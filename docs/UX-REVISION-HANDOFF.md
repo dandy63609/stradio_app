@@ -1,6 +1,8 @@
 # STRADIO UX Revision Handoff (Developer Implementation Checklist)
 
 > **Purpose:** Self-contained UI/UX revision spec for the Flutter implementation team, bridging the updated Google Stitch designs, Mas Zay's design review feedback, and the current `lib/` codebase.
+> **Live Figma Design File (13 Editable Screens):** [Stradio - Daylight Liquid Glass UI System](https://www.figma.com/design/cO1kwrLzC5wsOGpEXBhSr1) (Section 01 includes `07A` Artsy ICM B&W Pre-Run + `07B` 6-Pack Sound Dropdown + `08` Every-Launch Earphone Modal + `09` Run & Rhythm Target; Section 03 includes updated editorial `Classic Wave`, `Orbital Nexus`, and exact Google Stitch `Topo Shard`).
+> **Processed Pre-Run Hero Asset:** [`assets/images/runner_bw_artsy_icm.jpg`](../assets/images/runner_bw_artsy_icm.jpg) (editorial monochrome slow-shutter ICM runner tinted into Warm Ivory `#F3EDE3`).
 > **Interactive Visual Reference:** Open [`docs/mockups/stitch-liquid-glass-preview.html`](mockups/stitch-liquid-glass-preview.html) in any desktop browser (use **Focus 1:1** mode to inspect exact `390 x 920` spacing and test interactive states).
 > **Canonical Specs:** [`docs/DESIGN.md`](DESIGN.md) & [`docs/EXPERIENCE.md`](EXPERIENCE.md).
 
@@ -32,17 +34,17 @@ The previous ultra-minimal Pre-Run UI looked too abstract at first glance, makin
    - **Live Phase Coordinate Pill:** Floating bottom-right of hero zone (`100 Hz IMU • 168 Stride` with pulsing Sonic Coral dot).
    - **Floating Overlay Header (Top Safe Area):** Left `Stradio` brand lockup inside a frosted Warm Ivory halo pill; right two `36px` frosted circular action buttons (`graphic_eq` Equalizer/Settings and `tune` Calibration).
 2. **Suspended Curved Liquid Glass Deck (Lower 54%, `BorderRadius.circular(32)`):**
-   - **Sound Engine Selection Capsule:** Displays active sound pack (`Midnight Pulse`, `98% Match`, `Sound Engine • Adaptive Synth 28ms`), paired with:
+   - **Sound Engine Selection Capsule:** Displays active sound pack from the 6-pack catalog (default: `BREAKBEAT FVNKY`, `98% Match`, `DDHANNi • Kick on step • Beat 130+ SPM`), paired with:
      - An interactive **`Audition`** pill button (3-bar animated EQ that turns Sonic Coral and shows target BPM during the 10-second preview).
-     - An expand chevron opening an upward frosted popover to select between available sound packs (`Midnight Pulse`, `Velvet Stride`, `Cartoon Squeak`, etc.).
+     - An expand chevron opening an upward frosted popover to select across all **6 shipped sound packs** (`BREAKBEAT FVNKY`, `LARI NGACIR`, `GBA_SAND_HOP`, `SQUID`, `SPONGE`, `RUBBER_BOUNCY`).
    - **Split Hero Metric Row:** Two-column `46px` Sora Bold tabular readouts separated by a hairline vertical divider:
      - Left: `SPM TARGET` (`172 spm`)
      - Right: `PACE SYNC` (`5:12 /km`)
    - **Micro Telemetry Strip:** Bottom row inside the glass tray showing `142ms Impulse Damp` (Twilight Plum dot) and `99.4% Harmonic Lock` (Sonic Coral dot).
 3. **Bottom Thumb Anchor:**
    - Single `56dp` Deep Midnight Obsidian (`#191923`) **`Swipe to start`** pill with left `44dp` circular alabaster slider (`chevron_right`) and right pulsing Sonic Coral sensor live ring.
-4. **First-Launch Modal:**
-   - Keep `EarphonesRecommendationModal` (`has_seen_audio_recommendation`) wired on cold start over the blurred Pre-Run canvas.
+4. **Launch Audio Recommendation Modal:**
+   - Show `EarphonesRecommendationModal` automatically on **every cold app launch** over the blurred Pre-Run canvas (dismissible in one tap via `"I'm Wearing Earphones"`, `"Maybe later"`, or `X`).
 
 ---
 
@@ -56,8 +58,8 @@ The acoustic wave must **only activate when a real footstep is detected** so the
 - `lib/widgets/sonic_ribbon_painter.dart`
 
 ### Implementation Checklist
-1. **Minimal Active Header:**
-   - Replace the old dual-tone stacked `Stride / Rhythm` header with a clean single-row bar: `Stradio` brand icon + wordmark on the left, and a recessed live duration pill (`● LIVE • 32:14` with pulsing Sonic Coral dot) on the right.
+1. **Minimal Active Header (with Compact Mid-Run Controls):**
+   - Replace the old dual-tone stacked `Stride / Rhythm` header with a clean single-row bar: `Stradio` brand icon + wordmark on the left; on the right, a recessed live duration pill (`● LIVE • 32:14` with pulsing Sonic Coral dot) paired with two compact frosted circular buttons (`>= 44x44 dp` touch target): **Sound Pack swap** (`graphic_eq`) for zero-interruption mid-run switching (`FR-4.2`) and **Pause / Resume** (`pause` / `play_arrow`) for traffic-light breaks.
 2. **Cadence Monolith Hero Focus:**
    - Center a giant `72px` to `76px` Sora Medium tabular-numeral readout (`164 SPM`) with whisper subtitle `CADENCE MONOLITH` directly beneath the header.
 3. **Concentric Acoustic Compass Dial (Strictly Centered):**

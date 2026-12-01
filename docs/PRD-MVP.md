@@ -106,11 +106,11 @@ By detecting footsteps in real-time ($<30\ \text{ms}$) using raw smartphone acce
 - **FR-4.2 (Zero-Interruption Switching):** Switching sound packs must apply immediately without resetting active step counts, timers, or background service tasks.
 
 ### Feature 5: Minimalist Session UI & Shareable Glass Results
-- **FR-5.0 (First-Launch Audio Immersion Dialog):** On initial application open (cold start with no prior session completed), the app presents a centered, non-blocking modal dialog: `"Use Earphones for Full Immersion"` (badge: `Recommended`).
-  - *Purpose:* Guides the runner to wear earphones/headphones to properly experience real-time soundscapes and step-synced acoustic cues.
+- **FR-5.0 (Launch Audio Immersion Dialog):** On **every cold app launch**, the app presents a centered, non-blocking modal dialog: `"Use Earphones for Full Immersion"` (badge: `Recommended`).
+  - *Purpose:* Guides the runner to wear earphones/headphones before every run to properly experience real-time soundscapes and step-synced acoustic cues.
   - *Layout & Visual:* `340px` max-width Daylight Cream card (`#FAF7F2/95`, `24px` radius) over a `30%` Midnight scrim with `6px` backdrop blur, featuring a 3D daylight rendering of over-ear headphones floating with coral/violet soundwaves.
   - *Actions:* Primary button `"I'm Wearing Earphones"` (solid Midnight capsule) and secondary button `"Maybe later"` (text action), plus top-right circular close button.
-  - *State Persistence:* Dismissal persists `has_seen_audio_recommendation = true` in local key-value storage (`SharedPreferences`) so returning runners bypass the dialog. Can be re-reviewed anytime via Settings.
+  - *Trigger Policy:* Shown automatically on every cold app launch (while recording `has_seen_audio_recommendation` in local storage for analytics). Can also be re-reviewed anytime via Settings.
 - **FR-5.1:** The primary screen must feature a prominent one-tap **"Run the Vibe"** / **"Start"** button with zero mandatory account creation or onboarding tutorials.
 - **FR-5.2:** During an active session, the screen displays a large, animated circular step counter with a visual pulse on each confirmed step, alongside elapsed time and current SPM.
 - **FR-5.3:** A prominent **"End Run"** button confirms session termination with a hold or single tap.
