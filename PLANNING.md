@@ -110,6 +110,16 @@ Dokumen ini merangkum rencana tindak lanjut (**follow-up refactor**) setelah mig
 
 ---
 
+## Phase 5 — Visual Polish: Artsy ICM Pre-Run & Transparent Glassmorphism Modals
+
+> **Catatan:** Algoritma step detection (`A1`), metrics calculator, dan audio engine (`flutter_soloud`) tidak diubah sama sekali.
+
+- [x] **Pre-Run Ignition (`PreRunIgnitionScreen`):** Background full-bleed `assets/images/runner_bw_artsy_icm.jpg`, pil gelap `100 HZ IMU • STRIDE AUDIO`, dan deck kaca 2-kolom Bento (`Sound` + `Cadence`) yang membungkus tombol Smoked Obsidian glassmorphism `Swipe to start` (tanpa mengubah header `Stradio` / Settings / Run Target maupun gaya tombol `Swipe to start`).
+- [x] **Earphones Recommendation Modal (`EarphonesRecommendationModal`):** Ubah kartu modal menjadi *transparent glassmorphism* (`BackdropFilter` + gradien putih transparan + border putih crisp + badge `Recommended` di atas judul).
+- [x] **Target, Sensor & Settings Sheets (`TargetCalibrationSheet`, `SensorCalibrationSheet`, `DaylightSettingsSheet`):** Ubah seluruh sheet menjadi *transparent glassmorphism* ringan (`sigma: 12`) dan perbarui bar `Sync Integrity` menjadi gradien `Twilight Plum -> Rhythm Violet -> Sonic Coral`.
+
+---
+
 ## Post-MVP / Polish Backlog
 
 - [x] **v0.1.1 Post-Device-Test Refinements (`af5d586`):**
