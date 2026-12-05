@@ -80,7 +80,7 @@ void main() {
         expect(find.text('STRADIO'), findsOneWidget);
         expect(find.text('Save'), findsOneWidget);
         expect(find.text('Add to Story'), findsOneWidget);
-        expect(PhotoBackdropPreset.presets.length, 9);
+        expect(PhotoBackdropPreset.presets.length, 10);
 
         await tester.tap(find.byKey(const Key('share_template_sonicDial')));
         await tester.pumpAndSettle();
@@ -185,7 +185,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Default backdrop is the Artsy ICM runner asset placed right next to Add
+        // Default backdrop is the forest trail photo placed right next to Add
+        expect(
+          find.byKey(const Key('backdrop_option_forest_trail')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const Key('backdrop_option_runner_icm')),
           findsOneWidget,

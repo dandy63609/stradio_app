@@ -123,7 +123,7 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
         child: Container(
           key: const Key('target_calibration_sheet'),
           width: double.infinity,
@@ -143,8 +143,9 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
               width: 1.25,
             ),
           ),
-          child: SingleChildScrollView(
-            child: Column(
+          child: RepaintBoundary(
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -604,8 +605,9 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }
 
 class _DistancePresetChip extends StatelessWidget {

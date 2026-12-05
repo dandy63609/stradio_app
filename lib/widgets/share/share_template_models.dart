@@ -79,6 +79,14 @@ class PhotoBackdropPreset {
 
   static const List<PhotoBackdropPreset> presets = [
     PhotoBackdropPreset(
+      id: 'forest_trail',
+      label: 'Trail',
+      icon: Icons.park_rounded,
+      gradientColors: [Color(0xFF283A33), Color(0xFF4F6F60), Color(0xFF9EB5A5)],
+      tintSeed: Color(0xFF5A7352),
+      assetImagePath: 'assets/images/forest_trail_backdrop.jpg',
+    ),
+    PhotoBackdropPreset(
       id: 'runner_icm',
       label: 'Runner',
       icon: Icons.directions_run_rounded,
