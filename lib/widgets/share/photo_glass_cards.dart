@@ -108,14 +108,13 @@ class _FrostedSurface extends StatelessWidget {
     }
 
     if (clearOptical) {
-      // Clear optical smoked-tint glassmorphism: lets background photo shine vividly
-      // while keeping white editorial typography crisp on both light and dark photos.
-      final midTint = Color.lerp(const Color(0xFF191923), fill, 0.42)!;
-      final deepTint = Color.lerp(const Color(0xFF191923), fill, 0.30)!;
+      // Luminous mirror-like optical glassmorphism: bright specular top-left catchlight
+      // + clean backdrop-tinted sheen without dark grey muddiness.
+      final tint = Color.lerp(Colors.white, fill, 0.35) ?? Colors.white;
       return ClipRRect(
         borderRadius: borderRadius,
         child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: Container(
             width: width,
             height: height,
@@ -124,17 +123,17 @@ class _FrostedSurface extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                stops: const [0.0, 0.42, 0.76, 1.0],
+                stops: const [0.0, 0.38, 0.72, 1.0],
                 colors: [
+                  Colors.white.withValues(alpha: 0.40),
+                  tint.withValues(alpha: 0.16),
+                  fill.withValues(alpha: 0.12),
                   Colors.white.withValues(alpha: 0.24),
-                  midTint.withValues(alpha: 0.24),
-                  deepTint.withValues(alpha: 0.30),
-                  Colors.white.withValues(alpha: 0.16),
                 ],
               ),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.68),
-                width: 1.3,
+                color: Colors.white.withValues(alpha: 0.78),
+                width: 1.35,
               ),
             ),
             child: Stack(
@@ -148,10 +147,10 @@ class _FrostedSurface extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: const Alignment(0.45, 0.55),
-                          stops: const [0.0, 0.45, 1.0],
+                          stops: const [0.0, 0.42, 1.0],
                           colors: [
-                            Colors.white.withValues(alpha: 0.24),
-                            Colors.white.withValues(alpha: 0.05),
+                            Colors.white.withValues(alpha: 0.34),
+                            Colors.white.withValues(alpha: 0.08),
                             Colors.white.withValues(alpha: 0.0),
                           ],
                         ),
@@ -488,7 +487,7 @@ class _ClassicWaveGlassCard extends StatelessWidget {
 
               // Bottom Dual-Layer Filled Acoustic Ribbon Wave
               const SizedBox(
-                height: 18,
+                height: 22,
                 child: CustomPaint(
                   painter: _BottomAcousticWaveCrestPainter(),
                 ),
@@ -496,10 +495,10 @@ class _ClassicWaveGlassCard extends StatelessWidget {
             ],
           ),
         ),
-        const Positioned(top: -5, left: -5, child: _BoundingBoxCornerRing()),
-        const Positioned(top: -5, right: -5, child: _BoundingBoxCornerRing()),
-        const Positioned(bottom: -5, left: -5, child: _BoundingBoxCornerRing()),
-        const Positioned(bottom: -5, right: -5, child: _BoundingBoxCornerRing()),
+        const Positioned(top: -3, left: -3, child: _BoundingBoxCornerRing()),
+        const Positioned(top: -3, right: -3, child: _BoundingBoxCornerRing()),
+        const Positioned(bottom: -3, left: -3, child: _BoundingBoxCornerRing()),
+        const Positioned(bottom: -3, right: -3, child: _BoundingBoxCornerRing()),
       ],
     );
   }
@@ -560,7 +559,7 @@ class _OrbitalNexusGlassCard extends StatelessWidget {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1336,7 +1335,7 @@ class _OrbitalResonanceRingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final center = Offset(size.width * 0.5, size.height * 0.5);
-    final ringRadius = size.width * 0.435;
+    final ringRadius = size.width * 0.455;
     final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
 
     // 1. Subtle orbit track
@@ -1389,7 +1388,7 @@ class _OrbitalResonanceRingPainter extends CustomPainter {
         final t = i / steps;
         final x = t * size.width;
         final y =
-            size.height * 0.84 +
+            size.height * 0.87 +
             math.sin(t * 2.6 * math.pi + phase) * (size.height * ampFactor);
         if (i == 0) {
           path.moveTo(x, y);
@@ -1408,8 +1407,8 @@ class _OrbitalResonanceRingPainter extends CustomPainter {
       );
     }
 
-    drawRibbon(0.036, 0.3, StradioColors.rhythmViolet.withValues(alpha: 0.75), 1.8);
-    drawRibbon(0.030, 2.2, StradioColors.sonicCoral.withValues(alpha: 0.85), 1.6);
+    drawRibbon(0.022, 0.3, StradioColors.rhythmViolet.withValues(alpha: 0.78), 1.8);
+    drawRibbon(0.018, 2.2, StradioColors.sonicCoral.withValues(alpha: 0.88), 1.6);
   }
 
   @override
@@ -1609,8 +1608,10 @@ class _ClassicEditorialStems extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maxVal = math.max(180.0, stems.reduce(math.max));
-    var peakIdx = 0;
-    for (var i = 1; i < stems.length; i++) {
+    final startIdx = stems.length >= 6 ? 2 : 0;
+    final endIdx = stems.length >= 6 ? stems.length - 2 : stems.length;
+    var peakIdx = startIdx;
+    for (var i = startIdx + 1; i < endIdx; i++) {
       if (stems[i] > stems[peakIdx]) peakIdx = i;
     }
 
@@ -1623,19 +1624,20 @@ class _ClassicEditorialStems extends StatelessWidget {
             builder: (context) {
               final ratio = (stems[i] / maxVal).clamp(0.24, 1.0);
               final isEdge = i < 2 || i >= stems.length - 2;
+              final isTransition = i == 2 || i == stems.length - 3;
               final Color barColor;
               if (i == peakIdx) {
                 barColor = Colors.white.withValues(alpha: 0.94);
-              } else if (isEdge || stems[i] < 130) {
-                barColor = Colors.white.withValues(alpha: 0.55);
-              } else if (stems[i] >= 152) {
-                barColor = StradioColors.sonicCoral.withValues(alpha: 0.92);
-              } else {
+              } else if (isEdge || stems[i] < 115) {
+                barColor = Colors.white.withValues(alpha: 0.52);
+              } else if (isTransition || stems[i] < 152) {
                 barColor = StradioColors.rhythmViolet.withValues(alpha: 0.88);
+              } else {
+                barColor = StradioColors.sonicCoral.withValues(alpha: 0.92);
               }
 
               return Container(
-                width: 8.5,
+                width: 9.5,
                 height: 50 * ratio,
                 decoration: BoxDecoration(
                   color: barColor,
