@@ -105,8 +105,8 @@ void main() {
           isTrue,
         );
         expect(find.byKey(const Key('swipe_to_start_pill')), findsOneWidget);
-        expect(find.text('SPM TARGET'), findsOneWidget);
-        expect(find.text('PACE SYNC'), findsOneWidget);
+        expect(find.text('Sound'), findsOneWidget);
+        expect(find.text('Cadence'), findsOneWidget);
       },
     );
 
@@ -125,9 +125,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Default targets: 6:00 /km & 5.0 km Target
-        expect(find.text('6:00'), findsOneWidget);
-        expect(find.text('5.0 km Target'), findsOneWidget);
+        // Default targets: 6:00 /km & Pace sync row
+        expect(find.text('6:00 /km'), findsOneWidget);
+        expect(find.text('Pace sync'), findsOneWidget);
 
         // Open Run & Rhythm Target glassmorphism sheet via top-right tune button
         await tester.tap(find.byKey(const Key('pre_run_sensor_button')));

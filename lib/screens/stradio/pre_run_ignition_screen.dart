@@ -20,14 +20,13 @@ import '../../widgets/earphones_recommendation_modal.dart';
 import '../../widgets/target_calibration_sheet.dart';
 import 'active_run_screen.dart';
 
-/// Surface 1: Pre-Run Ignition (`Card 07` / `UX-REVISION-HANDOFF.md` / Foto 2).
+/// Surface 1: Pre-Run Ignition (`Phase 5` — Artsy ICM B&W Hero + 2-Column Bento Glass Deck).
 ///
-/// - Top-bleed runner legs hero (~52-55% height, `SafeArea(top: false)`) composited
-///   with `BlendMode.multiply` over Warm Ivory + Ambient Orbital Cadence Dial.
-/// - Floating frosted header (`Stradio` halo pill + Settings & Target Calibration icons).
-/// - Suspended Curved Liquid Glass Deck (`Audition` EQ + upward 6-pack popover,
-///   `SPM TARGET` & `PACE SYNC`, micro telemetry strip) anchored cleanly above
-///   the `56dp` Deep Midnight Obsidian `Swipe to start` pill (swipe-only lock).
+/// - Full-bleed editorial ICM monochrome runner backdrop (`assets/images/runner_bw_artsy_icm.jpg`).
+/// - Preserves existing floating top header (`Stradio` halo pill + Settings & Run Target buttons).
+/// - Dark smoked glass `100 HZ IMU • STRIDE AUDIO` pill above a translucent frosted glass tray
+///   housing the 2-column Bento cards (`Sound` + `Cadence`), live sensor status caption, and the
+///   existing Smoked Obsidian glassmorphism `Swipe to start` pill (swipe-only, no right orange dot).
 class PreRunIgnitionScreen extends StatefulWidget {
   const PreRunIgnitionScreen({
     super.key,
@@ -58,7 +57,8 @@ class PreRunIgnitionScreen extends StatefulWidget {
 
 class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     with TickerProviderStateMixin {
-  static const String _runnerHeroAsset = 'assets/images/pre_run_runner.png';
+  static const String _runnerBackdropAsset =
+      'assets/images/runner_bw_artsy_icm.jpg';
 
   late final RecordingStore _store;
   late final PostHogTelemetryService _postHogService;
@@ -66,16 +66,12 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
   late final bool _ownsAudioEngine;
   late StradioUserProfile _profile;
   late SoundPackId _selectedPackId;
-  late final AnimationController _orbitController;
   late int _targetPaceSec;
   late double _targetDistanceKm;
   late bool _adaptiveTempoScaling;
   double _swipeProgress = 0.0;
   bool _isPackDeckExpanded = false;
   bool _launching = false;
-
-  bool get _isTestBinding =>
-      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   @override
   void initState() {
@@ -101,14 +97,6 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
         StradioAudioEngine(initialPack: _selectedPackId);
     _audioEngine.setAdaptiveTempoScaling(_adaptiveTempoScaling);
 
-    _orbitController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 18),
-    );
-    if (!_isTestBinding) {
-      _orbitController.repeat();
-    }
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _maybeShowEarphonesModal();
@@ -117,7 +105,6 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
 
   @override
   void dispose() {
-    _orbitController.dispose();
     if (_ownsAudioEngine) {
       unawaited(_audioEngine.dispose());
     } else {
@@ -164,65 +151,55 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
   }
 
   Future<void> _openSettings() async {
-    _orbitController.stop();
-    try {
-      await DaylightSettingsSheet.show(
-        context,
-        profile: _profile,
-        onUpdateProfile: (updated) {
-          setState(() => _profile = updated);
-          _postHogService.setEnabled(updated.analyticsEnabled);
-          unawaited(StradioPreferencesService.saveUserProfile(updated));
-        },
-        onShowEarphoneGuide: () {
-          if (!mounted) return;
-          unawaited(
-            EarphonesRecommendationModal.show(
-              context,
-              language: _profile.language,
-              onDismissed: () {
-                unawaited(
-                  StradioPreferencesService.setHasSeenAudioRecommendation(true),
-                );
-              },
-            ),
-          );
-        },
-        onClearHistory: () async {
-          await _store.clearAll();
-        },
-      );
-    } finally {
-      if (mounted && !_isTestBinding) _orbitController.repeat();
-    }
+    await DaylightSettingsSheet.show(
+      context,
+      profile: _profile,
+      onUpdateProfile: (updated) {
+        setState(() => _profile = updated);
+        _postHogService.setEnabled(updated.analyticsEnabled);
+        unawaited(StradioPreferencesService.saveUserProfile(updated));
+      },
+      onShowEarphoneGuide: () {
+        if (!mounted) return;
+        unawaited(
+          EarphonesRecommendationModal.show(
+            context,
+            language: _profile.language,
+            onDismissed: () {
+              unawaited(
+                StradioPreferencesService.setHasSeenAudioRecommendation(true),
+              );
+            },
+          ),
+        );
+      },
+      onClearHistory: () async {
+        await _store.clearAll();
+      },
+    );
   }
 
   Future<void> _openTargetCalibration() async {
     final activePack = StradioSoundPack.byId(_selectedPackId);
-    _orbitController.stop();
-    try {
-      await TargetCalibrationSheet.show(
-        context,
-        initialPaceSecondsPerKm: _targetPaceSec,
-        initialDistanceKm: _targetDistanceKm,
-        initialAdaptiveTempoScaling: _adaptiveTempoScaling,
-        activePack: activePack,
-        language: _profile.language,
-        onAdaptiveTempoScalingChanged: (enabled) {
-          _adaptiveTempoScaling = enabled;
-          _audioEngine.setAdaptiveTempoScaling(enabled);
-        },
-        onApply: (paceSec, distanceKm) {
-          if (!mounted) return;
-          setState(() {
-            _targetPaceSec = paceSec;
-            _targetDistanceKm = distanceKm;
-          });
-        },
-      );
-    } finally {
-      if (mounted && !_isTestBinding) _orbitController.repeat();
-    }
+    await TargetCalibrationSheet.show(
+      context,
+      initialPaceSecondsPerKm: _targetPaceSec,
+      initialDistanceKm: _targetDistanceKm,
+      initialAdaptiveTempoScaling: _adaptiveTempoScaling,
+      activePack: activePack,
+      language: _profile.language,
+      onAdaptiveTempoScalingChanged: (enabled) {
+        _adaptiveTempoScaling = enabled;
+        _audioEngine.setAdaptiveTempoScaling(enabled);
+      },
+      onApply: (paceSec, distanceKm) {
+        if (!mounted) return;
+        setState(() {
+          _targetPaceSec = paceSec;
+          _targetDistanceKm = distanceKm;
+        });
+      },
+    );
   }
 
   Future<void> _startRun() async {
@@ -273,6 +250,13 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     }
   }
 
+  String _shortModeSubtitle(StradioSoundPack pack) => switch (pack.backgroundMode) {
+    BackgroundLayerMode.joggingZoneOnly => 'Kick on step • 130+ SPM',
+    BackgroundLayerMode.dualStemBarAligned => 'Dual-stem • 140 BPM',
+    BackgroundLayerMode.continuousTempoScaled => 'Tempo-scaled • 132 BPM',
+    BackgroundLayerMode.silent => 'Step SFX • All paces',
+  };
+
   @override
   Widget build(BuildContext context) {
     final s = StradioStrings.of(_profile.language);
@@ -285,15 +269,8 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
       targetPaceSecondsPerKm: _targetPaceSec,
     );
     final media = MediaQuery.of(context);
-    final screenH = media.size.height;
     final topInset = media.padding.top;
     final bottomInset = media.padding.bottom;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    // ~52-54% hero height on standard phones; scales down cleanly on compact 640px screens.
-    final heroHeight = (screenH * (screenH < 700 ? 0.44 : 0.53)).clamp(
-      240.0,
-      480.0,
-    );
 
     return Scaffold(
       backgroundColor: StradioColors.warmIvory,
@@ -301,91 +278,43 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Stack(
+            fit: StackFit.expand,
             children: [
-              // 1. Top-bleed Runner Hero Zone (flush to top: 0 behind status bar)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: heroHeight,
-                child: RepaintBoundary(
-                  key: const Key('pre_run_open_waveform_hero'),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Ambient Orbital Cadence Dial behind runner legs
-                      Center(
-                        child: AnimatedBuilder(
-                          animation: _orbitController,
-                          builder: (_, _) => CustomPaint(
-                            size: Size(heroHeight * 0.78, heroHeight * 0.78),
-                            painter: _PreRunOrbitalDialPainter(
-                              angle: reducedMotion
-                                  ? 0.0
-                                  : _orbitController.value * math.pi * 2,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Transparent RGBA runner cutout (both legs & shoes intact, zero background seam)
-                      Positioned.fill(
-                        child: Image.asset(
-                          _runnerHeroAsset,
-                          fit: BoxFit.contain,
-                          alignment: Alignment.topCenter,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                      ),
-
-                      // Floating bottom-right Live Phase Coordinate Pill
-                      Positioned(
-                        right: 20,
-                        bottom: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: StradioColors.surfaceCard.withValues(
-                              alpha: 0.88,
-                            ),
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.92),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: StradioColors.sonicCoral,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '100 HZ IMU • $targetSpm STRIDE',
-                                style: StradioTypography.microCap(
-                                  color: StradioColors.textSecondary,
-                                ).copyWith(fontSize: 9.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+              // 1. Full-Bleed Artsy ICM B&W Runner Hero Background
+              Positioned.fill(
+                key: const Key('pre_run_open_waveform_hero'),
+                child: Image.asset(
+                  _runnerBackdropAsset,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                  errorBuilder: (_, _, _) => const ColoredBox(
+                    color: StradioColors.warmIvory,
                   ),
                 ),
               ),
 
-              // 2. Floating Overlay Header (within top SafeArea)
+              // Subtle top & bottom Warm Ivory atmospheric wash for legibility
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.22, 0.72, 1.0],
+                        colors: [
+                          StradioColors.warmIvory.withValues(alpha: 0.28),
+                          Colors.transparent,
+                          StradioColors.warmIvory.withValues(alpha: 0.16),
+                          StradioColors.warmIvory.withValues(alpha: 0.72),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // 2. Floating Top Header (unchanged Stradio pill + Settings & Run Target buttons)
               Positioned(
                 top: topInset + 10,
                 left: 20,
@@ -393,7 +322,6 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Frosted Warm Ivory Stradio Brand Halo Pill
                     ClipRRect(
                       borderRadius: BorderRadius.circular(StradioRadii.full),
                       child: BackdropFilter(
@@ -436,8 +364,6 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                         ),
                       ),
                     ),
-
-                    // Right 2 Frosted Circular Action Buttons (Settings & Target Calibration)
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -460,44 +386,67 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                 ),
               ),
 
-              // 3. Lower Anchored Column: Suspended Curved Liquid Glass Deck + Swipe to start
-              // Anchored at bottom with ~18px gap so there is zero awkward empty void on tall phones.
+              // 3. Lower Anchored Smoked IMU Pill + Translucent Bento Liquid Glass Deck
               Positioned(
                 left: 16,
                 right: 16,
                 bottom: 16 + bottomInset,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Suspended Curved Liquid Glass Deck (grows upward when pack list expands)
-                    _buildSuspendedGlassDeck(
+                    // Dark Smoked Glass "100 HZ IMU • STRIDE AUDIO" Pill
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(StradioRadii.full),
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: StradioColors.midnight.withValues(
+                              alpha: 0.74,
+                            ),
+                            borderRadius: BorderRadius.circular(
+                              StradioRadii.full,
+                            ),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.24),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: StradioColors.sonicCoral,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                '100 HZ IMU • STRIDE AUDIO',
+                                style: StradioTypography.microCap(
+                                  color: StradioColors.textOnDark,
+                                ).copyWith(fontSize: 9.5, letterSpacing: 0.8),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Suspended Bento Liquid Glass Deck (houses Sound + Cadence + Swipe to start)
+                    _buildBentoGlassDeck(
                       activePack: activePack,
                       targetSpm: targetSpm,
                       syncIntegrity: syncIntegrity,
                       isId: isId,
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Bottom 56dp Deep Midnight Obsidian "Swipe to start" Pill (swipe-only lock)
-                    _SwipeToStartPill(
-                      progress: _swipeProgress,
-                      label: isId ? 'Geser untuk mulai' : 'Swipe to start',
-                      onDragDelta: (deltaFraction) {
-                        setState(() {
-                          _swipeProgress = (_swipeProgress + deltaFraction)
-                              .clamp(0.0, 1.0);
-                        });
-                      },
-                      onDragEnd: () {
-                        if (_swipeProgress >= 0.58) {
-                          setState(() => _swipeProgress = 1.0);
-                          unawaited(_startRun());
-                        } else {
-                          setState(() => _swipeProgress = 0.0);
-                        }
-                      },
-                      onDragCancel: () => setState(() => _swipeProgress = 0.0),
                     ),
                   ],
                 ),
@@ -509,7 +458,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     );
   }
 
-  Widget _buildSuspendedGlassDeck({
+  Widget _buildBentoGlassDeck({
     required StradioSoundPack activePack,
     required int targetSpm,
     required double syncIntegrity,
@@ -518,29 +467,29 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     return ClipRRect(
       borderRadius: BorderRadius.circular(30),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: StradioColors.surfaceCard.withValues(alpha: 0.86),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.92),
-              width: 1.2,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.56),
+                StradioColors.warmIvory.withValues(alpha: 0.44),
+              ],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: StradioColors.midnight.withValues(alpha: 0.08),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.82),
+              width: 1.25,
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Upward-expanding 6 Sound Pack Popover List
+              // Upward-expanding 6 Sound Pack Selector Popover
               AnimatedSize(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
@@ -549,13 +498,15 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                     ? Container(
                         key: const Key('pre_run_expanded_pack_list'),
                         margin: const EdgeInsets.only(bottom: 10),
-                        constraints: const BoxConstraints(maxHeight: 220),
+                        constraints: const BoxConstraints(maxHeight: 210),
                         decoration: BoxDecoration(
-                          color: StradioColors.warmIvory.withValues(
-                            alpha: 0.85,
+                          color: StradioColors.surfaceCard.withValues(
+                            alpha: 0.92,
                           ),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: StradioColors.borderSubtle),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.90),
+                          ),
                         ),
                         child: ListView.separated(
                           shrinkWrap: true,
@@ -622,356 +573,415 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                     : const SizedBox.shrink(),
               ),
 
-              // Sound Engine Selection Capsule
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.78),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.95),
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+              // 2-Column Bento Cards: Left Sound Card | Right Cadence Card
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: StradioColors.glowCoralSoft,
-                          ),
-                          child: const Icon(
-                            Icons.graphic_eq_rounded,
-                            size: 17,
-                            color: StradioColors.textAccentDeep,
+                    // Left Bento Card: Sound
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.88),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                activePack.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: StradioTypography.pillBadge(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    isId ? 'Suara' : 'Sound',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: StradioTypography.metricLabel(
+                                      color: StradioColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: StradioColors.glowCoralSoft,
+                                    borderRadius: BorderRadius.circular(
+                                      StradioRadii.full,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '6 Packs',
+                                    style: StradioTypography.microCap(
+                                      color: StradioColors.textAccentDeep,
+                                    ).copyWith(fontSize: 8.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              activePack.title.toUpperCase(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: StradioTypography.headingSmall(
+                                fontSize: 13.5,
+                              ).copyWith(height: 1.15),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _shortModeSubtitle(activePack),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: StradioTypography.metricLabel().copyWith(
+                                fontSize: 10,
                               ),
-                              const SizedBox(height: 2),
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Container(
+                            ),
+                            const SizedBox(height: 8),
+
+                            // 9-Bar Colorful Equalizer Preview
+                            ValueListenableBuilder<double>(
+                              valueListenable:
+                                  _audioEngine.previewProgressNotifier,
+                              builder: (_, progress, _) => _BentoEqPreview(
+                                active: _audioEngine.isPreviewing,
+                                progress: progress,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Audition + Expand Dropdown Combined Obsidian Capsule
+                            ValueListenableBuilder<bool>(
+                              valueListenable:
+                                  _audioEngine.isPreviewingNotifier,
+                              builder: (_, previewing, _) => Container(
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: previewing
+                                      ? StradioColors.sonicCoral
+                                      : StradioColors.midnight,
+                                  borderRadius: BorderRadius.circular(
+                                    StradioRadii.full,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: InkWell(
+                                        key: const Key(
+                                          'pre_run_preview_audio_button',
+                                        ),
+                                        borderRadius:
+                                            const BorderRadius.horizontal(
+                                              left: Radius.circular(999),
+                                            ),
+                                        onTap: _togglePreview,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                previewing
+                                                    ? Icons.stop_rounded
+                                                    : Icons.equalizer_rounded,
+                                                size: 13,
+                                                color: previewing
+                                                    ? StradioColors.textOnDark
+                                                    : StradioColors.sonicCoral,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: Text(
+                                                  previewing
+                                                      ? 'Stop'
+                                                      : (isId
+                                                            ? 'Dengar'
+                                                            : 'Audition'),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style:
+                                                      StradioTypography.microCap(
+                                                        color: StradioColors
+                                                            .textOnDark,
+                                                      ).copyWith(fontSize: 9.5),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 16,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.18,
+                                      ),
+                                    ),
+                                    InkWell(
+                                      key: const Key(
+                                        'pre_run_timbre_dropdown_button',
+                                      ),
+                                      borderRadius:
+                                          const BorderRadius.horizontal(
+                                            right: Radius.circular(999),
+                                          ),
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(
+                                          () => _isPackDeckExpanded =
+                                              !_isPackDeckExpanded,
+                                        );
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        child: Icon(
+                                          _isPackDeckExpanded
+                                              ? Icons.keyboard_arrow_up_rounded
+                                              : Icons
+                                                    .keyboard_arrow_down_rounded,
+                                          size: 16,
+                                          color: StradioColors.textOnDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            // 10s Audio Preview Progress Line Bar
+                            ValueListenableBuilder<bool>(
+                              valueListenable:
+                                  _audioEngine.isPreviewingNotifier,
+                              builder: (_, previewing, _) {
+                                if (!previewing) return const SizedBox.shrink();
+                                return ValueListenableBuilder<double>(
+                                  valueListenable:
+                                      _audioEngine.previewProgressNotifier,
+                                  builder: (_, progress, _) => Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: ClipRRect(
+                                      key: const Key(
+                                        'pre_run_preview_progress_bar',
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        StradioRadii.full,
+                                      ),
+                                      child: LinearProgressIndicator(
+                                        value: progress.clamp(0.0, 1.0),
+                                        minHeight: 3,
+                                        backgroundColor:
+                                            StradioColors.borderSubtle,
+                                        valueColor:
+                                            const AlwaysStoppedAnimation<Color>(
+                                              StradioColors.sonicCoral,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+
+                    // Right Bento Card: Cadence (tappable -> Run & Rhythm Target)
+                    Expanded(
+                      child: Material(
+                        color: Colors.white.withValues(alpha: 0.62),
+                        borderRadius: BorderRadius.circular(22),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(22),
+                          onTap: _openTargetCalibration,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.88),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        isId ? 'Kadens' : 'Cadence',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: StradioTypography.metricLabel(
+                                          color: StradioColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 5,
-                                        vertical: 1.5,
+                                        horizontal: 7,
+                                        vertical: 2,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: StradioColors.glowCoralSoft,
+                                        color: StradioColors.glowVioletSoft,
                                         borderRadius: BorderRadius.circular(
                                           StradioRadii.full,
                                         ),
                                       ),
                                       child: Text(
-                                        '${syncIntegrity.round()}% Match',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                        '${syncIntegrity.round()}% Lock',
                                         style: StradioTypography.microCap(
-                                          color: StradioColors.textAccentDeep,
+                                          color: StradioColors.twilightPlum,
                                         ).copyWith(fontSize: 8.5),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      activePack.categoryLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: StradioTypography.metricLabel(),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-
-                        // Interactive Audition Pill Button (10s preview)
-                        ValueListenableBuilder<bool>(
-                          valueListenable: _audioEngine.isPreviewingNotifier,
-                          builder: (_, previewing, _) => Material(
-                            color: previewing
-                                ? StradioColors.sonicCoral
-                                : StradioColors.midnight,
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
-                            ),
-                            child: InkWell(
-                              key: const Key('pre_run_preview_audio_button'),
-                              borderRadius: BorderRadius.circular(
-                                StradioRadii.full,
-                              ),
-                              onTap: _togglePreview,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 7,
+                                  ],
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                const SizedBox(height: 6),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
+                                    textBaseline: TextBaseline.alphabetic,
+                                    children: [
+                                      Text(
+                                        '$targetSpm',
+                                        style: StradioTypography.metricHero(
+                                          fontSize: 34,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'spm',
+                                        style: StradioTypography.metricLabel(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                const SizedBox(
+                                  height: 26,
+                                  child: CustomPaint(
+                                    painter: _MiniCadencePulsePainter(),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                const Divider(
+                                  height: 1,
+                                  color: StradioColors.borderSubtle,
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Icon(
-                                      previewing
-                                          ? Icons.stop_rounded
-                                          : Icons.equalizer_rounded,
-                                      size: 13,
-                                      color: StradioColors.textOnDark,
+                                    Flexible(
+                                      child: Text(
+                                        'Pace sync',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: StradioTypography.metricLabel()
+                                            .copyWith(fontSize: 10),
+                                      ),
                                     ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      previewing
-                                          ? (isId ? 'Stop' : 'Stop')
-                                          : (isId ? 'Dengar' : 'Audition'),
-                                      style: StradioTypography.microCap(
-                                        color: StradioColors.textOnDark,
-                                      ).copyWith(fontSize: 9.5),
+                                    const SizedBox(width: 4),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '${StradioSoundPack.formatPace(_targetPaceSec)} /km',
+                                        style: StradioTypography.pillBadge(
+                                          color: StradioColors.textPrimary,
+                                        ).copyWith(fontSize: 11.5),
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
+                              ],
                             ),
                           ),
                         ),
-                        const SizedBox(width: 2),
-
-                        // Expand Chevron for 6-pack selector
-                        InkWell(
-                          key: const Key('pre_run_timbre_dropdown_button'),
-                          borderRadius: BorderRadius.circular(
-                            StradioRadii.full,
-                          ),
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(
-                              () => _isPackDeckExpanded = !_isPackDeckExpanded,
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              _isPackDeckExpanded
-                                  ? Icons.keyboard_arrow_up_rounded
-                                  : Icons.keyboard_arrow_down_rounded,
-                              size: 20,
-                              color: StradioColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    // 10s Audio Preview Progress Line Bar
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _audioEngine.isPreviewingNotifier,
-                      builder: (_, previewing, _) {
-                        if (!previewing) return const SizedBox.shrink();
-                        return ValueListenableBuilder<double>(
-                          valueListenable: _audioEngine.previewProgressNotifier,
-                          builder: (_, progress, _) => Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: ClipRRect(
-                              key: const Key('pre_run_preview_progress_bar'),
-                              borderRadius: BorderRadius.circular(
-                                StradioRadii.full,
-                              ),
-                              child: LinearProgressIndicator(
-                                value: progress.clamp(0.0, 1.0),
-                                minHeight: 3,
-                                backgroundColor: StradioColors.borderSubtle,
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  StradioColors.sonicCoral,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
-
-              // Split Hero Metric Row: SPM TARGET | PACE SYNC (tappable to calibrate)
-              InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: _openTargetCalibration,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'SPM TARGET',
-                                style: StradioTypography.microCap(
-                                  color: StradioColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: [
-                                    Text(
-                                      '$targetSpm',
-                                      style: StradioTypography.metricHero(
-                                        fontSize: 38,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'spm',
-                                      style: StradioTypography.metricLabel(),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          width: 1,
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          color: StradioColors.borderSubtle,
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'PACE SYNC',
-                                style: StradioTypography.microCap(
-                                  color: StradioColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: [
-                                    Text(
-                                      StradioSoundPack.formatPace(
-                                        _targetPaceSec,
-                                      ),
-                                      style: StradioTypography.metricHero(
-                                        fontSize: 38,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '/km',
-                                      style: StradioTypography.metricLabel(),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
               const SizedBox(height: 10),
-              const Divider(height: 1, color: StradioColors.borderSubtle),
-              const SizedBox(height: 9),
 
-              // Micro Telemetry Strip
+              // Sensor Active Status Line
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Flexible(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: StradioColors.twilightPlum,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            '${_targetDistanceKm.toStringAsFixed(1)} km Target',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: StradioTypography.metricLabel(
-                              color: StradioColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: StradioColors.sonicCoral,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Flexible(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: StradioColors.sonicCoral,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            '${syncIntegrity.toStringAsFixed(1)}% Harmonic Lock',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: StradioTypography.metricLabel(
-                              color: StradioColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      isId
+                          ? 'Sensor gerak 100 Hz aktif dan tersinkron.'
+                          : '100 Hz motion sensor active and synced.',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: StradioTypography.metricLabel(
+                        color: StradioColors.textSecondary,
+                      ).copyWith(fontSize: 10.5),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+
+              // Existing Smoked Obsidian Glassmorphism "Swipe to start" Pill (unchanged, no orange dot)
+              _SwipeToStartPill(
+                progress: _swipeProgress,
+                label: isId ? 'Geser untuk mulai' : 'Swipe to start',
+                onDragDelta: (deltaFraction) {
+                  setState(() {
+                    _swipeProgress = (_swipeProgress + deltaFraction).clamp(
+                      0.0,
+                      1.0,
+                    );
+                  });
+                },
+                onDragEnd: () {
+                  if (_swipeProgress >= 0.58) {
+                    setState(() => _swipeProgress = 1.0);
+                    unawaited(_startRun());
+                  } else {
+                    setState(() => _swipeProgress = 0.0);
+                  }
+                },
+                onDragCancel: () => setState(() => _swipeProgress = 0.0),
               ),
             ],
           ),
@@ -979,6 +989,101 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
       ),
     );
   }
+}
+
+class _BentoEqPreview extends StatelessWidget {
+  const _BentoEqPreview({required this.active, required this.progress});
+
+  final bool active;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    const heights = [10.0, 15.0, 13.0, 20.0, 16.0, 14.0, 18.0, 14.0, 11.0];
+    const colors = [
+      StradioColors.borderSubtle,
+      StradioColors.twilightPlum,
+      StradioColors.rhythmViolet,
+      StradioColors.sonicCoral,
+      StradioColors.sonicCoral,
+      StradioColors.rhythmViolet,
+      StradioColors.twilightPlum,
+      StradioColors.sonicCoral,
+      StradioColors.borderSubtle,
+    ];
+    return SizedBox(
+      height: 22,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < heights.length; i++)
+            Container(
+              width: 5,
+              height: active
+                  ? (heights[i] *
+                            (0.65 +
+                                0.35 *
+                                    math.sin(progress * math.pi * 16 + i * 0.9)))
+                        .clamp(6.0, 22.0)
+                  : heights[i],
+              decoration: BoxDecoration(
+                color: colors[i].withValues(
+                  alpha: i == 0 || i == 8 ? 0.85 : 0.90,
+                ),
+                borderRadius: BorderRadius.circular(StradioRadii.full),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniCadencePulsePainter extends CustomPainter {
+  const _MiniCadencePulsePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height * 0.55;
+    final pts = <Offset>[
+      Offset(0, midY),
+      Offset(size.width * 0.14, midY),
+      Offset(size.width * 0.20, midY - 6),
+      Offset(size.width * 0.25, midY + 7),
+      Offset(size.width * 0.31, midY - 2),
+      Offset(size.width * 0.44, midY),
+      Offset(size.width * 0.50, midY - 10),
+      Offset(size.width * 0.56, midY + 9),
+      Offset(size.width * 0.62, midY - 4),
+      Offset(size.width * 0.74, midY),
+      Offset(size.width * 0.80, midY - 6),
+      Offset(size.width * 0.86, midY + 5),
+      Offset(size.width * 0.92, midY),
+      Offset(size.width, midY),
+    ];
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 1; i < pts.length; i++) {
+      path.lineTo(pts[i].dx, pts[i].dy);
+    }
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [
+          StradioColors.twilightPlum,
+          StradioColors.sonicCoral,
+          StradioColors.rhythmViolet,
+        ],
+      ).createShader(Offset.zero & size)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _FrostedCircleIconButton extends StatelessWidget {
@@ -1023,7 +1128,7 @@ class _FrostedCircleIconButton extends StatelessWidget {
   }
 }
 
-/// 56dp Deep Midnight Obsidian swipe-only ignition capsule (Foto 2).
+/// 56dp Smoked Obsidian Glassmorphism swipe-only ignition capsule (unchanged, no orange dot).
 class _SwipeToStartPill extends StatelessWidget {
   const _SwipeToStartPill({
     required this.progress,
@@ -1163,57 +1268,4 @@ class _SwipeToStartPill extends StatelessWidget {
       },
     );
   }
-}
-
-/// Ambient concentric orbital cadence dial painted behind the runner legs cutout.
-class _PreRunOrbitalDialPainter extends CustomPainter {
-  const _PreRunOrbitalDialPainter({required this.angle});
-
-  final double angle;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final outerR = size.shortestSide * 0.46;
-    final innerR = size.shortestSide * 0.35;
-
-    final outerPaint = Paint()
-      ..color = StradioColors.midnight.withValues(alpha: 0.06)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    canvas.drawCircle(center, outerR, outerPaint);
-
-    // Slowly rotating dashed inner ring
-    final dashPaint = Paint()
-      ..color = StradioColors.midnight.withValues(alpha: 0.08)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    const dashCount = 48;
-    const sweep = (math.pi * 2) / dashCount;
-    for (var i = 0; i < dashCount; i++) {
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: innerR),
-        angle + i * sweep,
-        sweep * 0.45,
-        false,
-        dashPaint,
-      );
-    }
-
-    // Central soft coral resonance dot
-    canvas.drawCircle(
-      center,
-      8,
-      Paint()..color = StradioColors.sonicCoral.withValues(alpha: 0.22),
-    );
-    canvas.drawCircle(
-      center,
-      3.5,
-      Paint()..color = StradioColors.sonicCoral.withValues(alpha: 0.78),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PreRunOrbitalDialPainter oldDelegate) =>
-      oldDelegate.angle != angle;
 }
