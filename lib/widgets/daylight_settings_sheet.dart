@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -141,38 +143,35 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
-    return Container(
-      key: const Key('daylight_settings_sheet'),
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        20 + bottomPadding + bottomInset,
-      ),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            StradioColors.surfaceCard.withValues(alpha: 0.98),
-            StradioColors.warmIvory.withValues(alpha: 0.96),
-          ],
-        ),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.95),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: StradioColors.midnight.withValues(alpha: 0.14),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          key: const Key('daylight_settings_sheet'),
+          width: double.infinity,
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            20 + bottomPadding + bottomInset,
           ),
-        ],
-      ),
-      child: SingleChildScrollView(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0.58),
+                StradioColors.warmIvory.withValues(alpha: 0.46),
+              ],
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.85),
+              width: 1.25,
+            ),
+          ),
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,7 +212,7 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: StradioColors.warmIvory.withValues(alpha: 0.68),
+                    color: Colors.white.withValues(alpha: 0.56),
                     borderRadius: BorderRadius.circular(StradioRadii.lg),
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.82),
@@ -295,9 +294,7 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                           hintText: '170',
                           errorText: _heightError,
                           filled: true,
-                          fillColor: StradioColors.warmIvory.withValues(
-                            alpha: 0.72,
-                          ),
+                          fillColor: Colors.white.withValues(alpha: 0.56),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(StradioRadii.md),
                             borderSide: BorderSide(
@@ -325,7 +322,7 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                   buttonKey: const Key('settings_earphone_guide_button'),
                   icon: Icons.headphones_rounded,
                   label: s.earphoneGuideAction,
-                  baseColor: StradioColors.warmIvory.withValues(alpha: 0.68),
+                  baseColor: Colors.white.withValues(alpha: 0.56),
                   pressedColor: StradioColors.glowVioletSoft,
                   foregroundColor: StradioColors.textPrimary,
                   pressedForegroundColor: StradioColors.twilightPlum,
@@ -342,7 +339,7 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                   buttonKey: const Key('settings_clear_history_button'),
                   icon: Icons.delete_outline_rounded,
                   label: s.clearHistoryAction,
-                  baseColor: StradioColors.warmIvory.withValues(alpha: 0.68),
+                  baseColor: Colors.white.withValues(alpha: 0.56),
                   pressedColor: StradioColors.glowCoralSoft,
                   foregroundColor: StradioColors.textAccentDeep,
                   pressedForegroundColor: StradioColors.textAccentDeep,
@@ -352,7 +349,9 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
               ],
             ),
           ),
-        );
+        ),
+      ),
+    );
   }
 }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -119,33 +120,30 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
     final optimalPace = widget.activePack.optimalPaceSecondsPerKm;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
-    return Container(
-      key: const Key('target_calibration_sheet'),
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomPadding),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            StradioColors.surfaceCard.withValues(alpha: 0.98),
-            StradioColors.warmIvory.withValues(alpha: 0.96),
-          ],
-        ),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.95),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: StradioColors.midnight.withValues(alpha: 0.14),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          key: const Key('target_calibration_sheet'),
+          width: double.infinity,
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomPadding),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0.58),
+                StradioColors.warmIvory.withValues(alpha: 0.46),
+              ],
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.85),
+              width: 1.25,
+            ),
           ),
-        ],
-      ),
-      child: SingleChildScrollView(
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -439,12 +437,31 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                       const SizedBox(height: 10),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(StradioRadii.full),
-                        child: LinearProgressIndicator(
-                          value: (syncPct / 100.0).clamp(0.0, 1.0),
-                          minHeight: 6,
-                          backgroundColor: StradioColors.borderSubtle,
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            StradioColors.sonicCoral,
+                        child: Container(
+                          height: 6,
+                          width: double.infinity,
+                          color: StradioColors.borderSubtle.withValues(
+                            alpha: 0.75,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: (syncPct / 100.0).clamp(0.0, 1.0),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    StradioRadii.full,
+                                  ),
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      StradioColors.twilightPlum,
+                                      StradioColors.rhythmViolet,
+                                      StradioColors.sonicCoral,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -585,7 +602,9 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
               ],
             ),
           ),
-        );
+        ),
+      ),
+    );
   }
 }
 
@@ -651,9 +670,9 @@ class _TargetGlassPod extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: StradioColors.surfaceCard.withValues(alpha: 0.92),
+        color: Colors.white.withValues(alpha: 0.56),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: StradioColors.borderSubtle),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.82)),
       ),
       child: child,
     );
