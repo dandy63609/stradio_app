@@ -70,195 +70,199 @@ class EarphonesRecommendationModal extends StatelessWidget {
       color: Colors.transparent,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
-        child: Container(
+        child: ClipRRect(
           key: const Key('earphones_recommendation_modal'),
-          decoration: BoxDecoration(
-            color: StradioColors.surfaceCard.withValues(alpha: 0.98),
-            borderRadius: BorderRadius.circular(StradioRadii.tray),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.90)),
-            boxShadow: [
-              BoxShadow(
-                color: StradioColors.midnight.withValues(alpha: 0.16),
-                blurRadius: 34,
-                offset: const Offset(0, 14),
+          borderRadius: BorderRadius.circular(StradioRadii.tray),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(StradioRadii.tray),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.60),
+                    StradioColors.surfaceCard.withValues(alpha: 0.48),
+                  ],
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  width: 1.25,
+                ),
               ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 176px Mockup 08 Warm Studio Photo Header + bottom fade + close button
-                SizedBox(
-                  height: 176,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset(
-                        'assets/images/earphones_recommendation.jpg',
-                        key: const Key('earphones_modal_hero_image'),
-                        fit: BoxFit.cover,
-                        alignment: Alignment.center,
-                        errorBuilder: (_, _, _) => const Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            CustomPaint(
-                              painter: _Mockup08StudioBackdropPainter(),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 6),
-                              child: CustomPaint(
-                                painter: SonicRibbonPainter(
-                                  phase: 0.95,
-                                  amplitude: 0.86,
-                                  strokeWidth: 2.3,
-                                  fillGradientArea: true,
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 176px Mockup 08 Warm Studio Photo Header + close button
+                    SizedBox(
+                      height: 176,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.asset(
+                            'assets/images/earphones_recommendation.jpg',
+                            key: const Key('earphones_modal_hero_image'),
+                            fit: BoxFit.cover,
+                            alignment: Alignment.center,
+                            errorBuilder: (_, _, _) => const Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                CustomPaint(
+                                  painter: _Mockup08StudioBackdropPainter(),
                                 ),
-                              ),
-                            ),
-                            Center(
-                              child: SizedBox(
-                                width: 156,
-                                height: 156,
-                                child: CustomPaint(
-                                  painter: _Alabaster3DHeadphonesPainter(),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 6),
+                                  child: CustomPaint(
+                                    painter: SonicRibbonPainter(
+                                      phase: 0.95,
+                                      amplitude: 0.86,
+                                      strokeWidth: 2.3,
+                                      fillGradientArea: true,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      // Subtle bottom fade into card surface
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 36,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                StradioColors.surfaceCard.withValues(
-                                  alpha: 0.0,
+                                Center(
+                                  child: SizedBox(
+                                    width: 156,
+                                    height: 156,
+                                    child: CustomPaint(
+                                      painter: _Alabaster3DHeadphonesPainter(),
+                                    ),
+                                  ),
                                 ),
-                                StradioColors.surfaceCard,
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: Semantics(
-                          button: true,
-                          label: 'Close modal',
-                          child: IconButton(
-                            key: const Key('earphones_modal_close_button'),
-                            onPressed: onDismiss,
-                            tooltip: s.closeLabel,
-                            style: IconButton.styleFrom(
-                              backgroundColor: StradioColors.midnight
-                                  .withValues(alpha: 0.22),
-                              foregroundColor: StradioColors.surfaceCard,
-                              minimumSize: const Size(44, 44),
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Semantics(
+                              button: true,
+                              label: 'Close modal',
+                              child: IconButton(
+                                key: const Key('earphones_modal_close_button'),
+                                onPressed: onDismiss,
+                                tooltip: s.closeLabel,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: StradioColors.midnight
+                                      .withValues(alpha: 0.28),
+                                  foregroundColor: StradioColors.surfaceCard,
+                                  minimumSize: const Size(44, 44),
+                                ),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
                             ),
-                            icon: const Icon(Icons.close_rounded, size: 18),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
+                    ),
 
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            s.earphonesTitle,
-                            style: StradioTypography.headingSmall(fontSize: 18),
-                          ),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 9,
-                              vertical: 3,
+                              vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: StradioColors.glowCoralSoft,
+                              color: StradioColors.glowCoralSoft.withValues(
+                                alpha: 0.90,
+                              ),
                               borderRadius: BorderRadius.circular(
                                 StradioRadii.full,
                               ),
                             ),
-                            child: Text(
-                              s.earphonesBadge,
-                              style: StradioTypography.microCap(
-                                color: StradioColors.textAccentDeep,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        s.earphonesBody,
-                        style: StradioTypography.body(fontSize: 13),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: 46,
-                              child: FilledButton(
-                                key: const Key('earphones_modal_primary_button'),
-                                onPressed: onDismiss,
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.headphones_rounded,
+                                  size: 13,
+                                  color: StradioColors.textAccentDeep,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  s.earphonesBadge,
+                                  style: StradioTypography.microCap(
+                                    color: StradioColors.textAccentDeep,
                                   ),
                                 ),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(s.earphonesPrimaryAction),
-                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            s.earphonesTitle,
+                            style: StradioTypography.headingSmall(fontSize: 18),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            s.earphonesBody,
+                            style: StradioTypography.body(
+                              fontSize: 13,
+                              color: StradioColors.textPrimary.withValues(
+                                alpha: 0.82,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            height: 46,
-                            child: TextButton(
-                              key: const Key('earphones_modal_later_button'),
-                              onPressed: onDismiss,
-                              style: TextButton.styleFrom(
-                                foregroundColor: StradioColors.textSecondary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 46,
+                                  child: FilledButton(
+                                    key: const Key(
+                                      'earphones_modal_primary_button',
+                                    ),
+                                    onPressed: onDismiss,
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                      ),
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(s.earphonesPrimaryAction),
+                                    ),
+                                  ),
                                 ),
-                                textStyle: StradioTypography.buttonLabel(
-                                  color: StradioColors.textSecondary,
-                                ).copyWith(fontSize: 13),
                               ),
-                              child: Text(s.earphonesLaterAction),
-                            ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                height: 46,
+                                child: TextButton(
+                                  key: const Key(
+                                    'earphones_modal_later_button',
+                                  ),
+                                  onPressed: onDismiss,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: StradioColors.textPrimary,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    textStyle: StradioTypography.buttonLabel(
+                                      color: StradioColors.textPrimary,
+                                    ).copyWith(fontSize: 13),
+                                  ),
+                                  child: Text(s.earphonesLaterAction),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
