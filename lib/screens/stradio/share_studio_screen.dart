@@ -820,6 +820,13 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
               key: const Key('photo_glass_custom_image'),
               fit: BoxFit.cover,
             )
+          else if (_customGradientColors == null &&
+              _selectedPreset.assetImagePath != null)
+            Image.asset(
+              _selectedPreset.assetImagePath!,
+              key: const Key('photo_glass_asset_backdrop'),
+              fit: BoxFit.cover,
+            )
           else
             DecoratedBox(
               key: const Key('photo_glass_gradient_backdrop'),
@@ -936,18 +943,29 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
             const SizedBox(width: 8),
           ],
 
-          // 4. 8 Ambient Gradient Presets (Icon + Gradient Only)
+          // 4. Ambient Photo & Gradient Presets
           for (final preset in PhotoBackdropPreset.presets) ...[
-            _GradientIconTile(
-              key: Key('backdrop_option_${preset.id}'),
-              icon: preset.icon,
-              colors: preset.gradientColors,
-              selected:
-                  _customPhotoBytes == null &&
-                  _customGradientColors == null &&
-                  _selectedPreset.id == preset.id,
-              onTap: () => _selectPreset(preset),
-            ),
+            if (preset.assetImagePath != null)
+              _AssetBackdropTile(
+                key: Key('backdrop_option_${preset.id}'),
+                assetPath: preset.assetImagePath!,
+                selected:
+                    _customPhotoBytes == null &&
+                    _customGradientColors == null &&
+                    _selectedPreset.id == preset.id,
+                onTap: () => _selectPreset(preset),
+              )
+            else
+              _GradientIconTile(
+                key: Key('backdrop_option_${preset.id}'),
+                icon: preset.icon,
+                colors: preset.gradientColors,
+                selected:
+                    _customPhotoBytes == null &&
+                    _customGradientColors == null &&
+                    _selectedPreset.id == preset.id,
+                onTap: () => _selectPreset(preset),
+              ),
             const SizedBox(width: 8),
           ],
 
@@ -1405,6 +1423,41 @@ class _CompactTextTile extends StatelessWidget {
                 child: tile,
               ),
             ),
+    );
+  }
+}
+
+class _AssetBackdropTile extends StatelessWidget {
+  const _AssetBackdropTile({
+    super.key,
+    required this.assetPath,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String assetPath;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 50,
+        height: 54,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? StradioColors.sonicCoral
+                : Colors.white.withValues(alpha: 0.24),
+            width: selected ? 2.0 : 1.0,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Image.asset(assetPath, fit: BoxFit.cover),
+      ),
     );
   }
 }

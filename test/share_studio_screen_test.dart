@@ -80,7 +80,7 @@ void main() {
         expect(find.text('STRADIO'), findsOneWidget);
         expect(find.text('Save'), findsOneWidget);
         expect(find.text('Add to Story'), findsOneWidget);
-        expect(PhotoBackdropPreset.presets.length, 8);
+        expect(PhotoBackdropPreset.presets.length, 9);
 
         await tester.tap(find.byKey(const Key('share_template_sonicDial')));
         await tester.pumpAndSettle();
@@ -159,7 +159,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('--'), findsWidgets);
-        expect(find.text('0.00 km'), findsOneWidget);
+        expect(find.text('0.00 km', findRichText: true), findsOneWidget);
         expect(find.text('Ready to stride'), findsOneWidget);
       },
     );
@@ -184,6 +184,16 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        // Default backdrop is the Artsy ICM runner asset placed right next to Add
+        expect(
+          find.byKey(const Key('backdrop_option_runner_icm')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('photo_glass_asset_backdrop')),
+          findsOneWidget,
+        );
 
         // Tap Add -> verify both Gallery and Camera options appear
         await tester.tap(find.byKey(const Key('backdrop_add_photo_button')));

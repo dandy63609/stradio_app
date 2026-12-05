@@ -60,6 +60,10 @@ class PhotoGlassOverlayCard extends StatelessWidget {
   }
 }
 
+const _glassTextShadow = [
+  Shadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 1)),
+];
+
 class _FrostedSurface extends StatelessWidget {
   const _FrostedSurface({
     super.key,
@@ -70,6 +74,7 @@ class _FrostedSurface extends StatelessWidget {
     required this.child,
     this.width,
     this.height,
+    this.clearOptical = false,
   });
 
   final BorderRadius borderRadius;
@@ -79,6 +84,7 @@ class _FrostedSurface extends StatelessWidget {
   final Widget child;
   final double? width;
   final double? height;
+  final bool clearOptical;
 
   @override
   Widget build(BuildContext context) {
@@ -88,16 +94,80 @@ class _FrostedSurface extends StatelessWidget {
         height: height,
         padding: padding,
         decoration: BoxDecoration(
-          color: StradioColors.surfaceCard,
+          color: clearOptical ? StradioColors.midnight : StradioColors.surfaceCard,
           borderRadius: borderRadius,
-          border: Border.all(color: StradioColors.borderSubtle, width: 1.0),
+          border: Border.all(
+            color: clearOptical
+                ? Colors.white.withValues(alpha: 0.35)
+                : StradioColors.borderSubtle,
+            width: 1.0,
+          ),
         ),
         child: child,
       );
     }
 
-    // Luminous daylight transparent glassmorphism (no dark shadow behind BackdropFilter,
-    // so dark #191923 text stays crisp even over dark gallery photos while the photo glows through).
+    if (clearOptical) {
+      // Clear optical smoked-tint glassmorphism: lets background photo shine vividly
+      // while keeping white editorial typography crisp on both light and dark photos.
+      final midTint = Color.lerp(const Color(0xFF191923), fill, 0.42)!;
+      final deepTint = Color.lerp(const Color(0xFF191923), fill, 0.30)!;
+      return ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            width: width,
+            height: height,
+            decoration: BoxDecoration(
+              borderRadius: borderRadius,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                stops: const [0.0, 0.42, 0.76, 1.0],
+                colors: [
+                  Colors.white.withValues(alpha: 0.24),
+                  midTint.withValues(alpha: 0.24),
+                  deepTint.withValues(alpha: 0.30),
+                  Colors.white.withValues(alpha: 0.16),
+                ],
+              ),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.68),
+                width: 1.3,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: borderRadius,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: const Alignment(0.45, 0.55),
+                          stops: const [0.0, 0.45, 1.0],
+                          colors: [
+                            Colors.white.withValues(alpha: 0.24),
+                            Colors.white.withValues(alpha: 0.05),
+                            Colors.white.withValues(alpha: 0.0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(padding: padding, child: child),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Luminous daylight transparent glassmorphism (used by Topo Shard)
     final tint = Color.lerp(Colors.white, fill, 0.22) ?? Colors.white;
     return ClipRRect(
       borderRadius: borderRadius,
@@ -155,9 +225,10 @@ class _FrostedSurface extends StatelessWidget {
   }
 }
 
-/// 1. Classic Wave (Mockup #01 - Streamlined):
-/// Frosted 32px card + 4 corner anchor rings + Stradio Header + Hero SPM & status pill
-/// + 20 colored cadence stems + 3 white frosted telemetry pods + bottom filled wave crest.
+/// 1. Classic Wave (Phase 5 Editorial Clear Optical Glassmorphism):
+/// Clear frosted 28px card + 4 outer corner anchor rings + white Stradio header & dark Groove Lock pill
+/// + left 156 hero / right coral SPM + 15 rounded cadence bars + borderless 3-metric row
+/// + dark smoked audio pill + bottom acoustic wave crest.
 class _ClassicWaveGlassCard extends StatelessWidget {
   const _ClassicWaveGlassCard({
     required this.metrics,
@@ -173,7 +244,14 @@ class _ClassicWaveGlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stems = ShareMetricFormat.sampleStems(metrics, count: 20);
+    final stems = ShareMetricFormat.sampleStems(metrics, count: 15);
+    final (minSpm, maxSpm) = ShareMetricFormat.cadenceRange(metrics);
+    final lockZoneLabel = (minSpm != null && maxSpm != null)
+        ? 'LOCK ZONE $minSpm–$maxSpm SPM'
+        : 'LOCK ZONE -- SPM';
+    final statusBadgeText = metrics.totalSteps > 0
+        ? '${ShareMetricFormat.syncPercentText(metrics)} GROOVE LOCK'
+        : ShareMetricFormat.resonanceLabel(metrics);
 
     return Stack(
       clipBehavior: Clip.none,
@@ -181,85 +259,120 @@ class _ClassicWaveGlassCard extends StatelessWidget {
         _FrostedSurface(
           key: const Key('photo_glass_classic_wave'),
           width: 282,
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(28),
           fill: fill,
           highContrast: highContrast,
+          clearOptical: true,
           padding: EdgeInsets.zero,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Header Lockup: Stradio Logo & Wordmark + Steps Pill
-                    _GlassBrandHeader(
-                      subtitle: 'Rhythm Biometrics',
-                      badgeText: ShareMetricFormat.stepsPillLabel(metrics),
-                    ),
-                    const SizedBox(height: 10),
-                    Divider(
-                      height: 1,
-                      color: StradioColors.midnight.withValues(alpha: 0.08),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Hero Metric Section: Big SPM + 1 Frosted Status Pill
-                    Column(
+                    // Header: White Stradio Badge + Smoked Groove Lock Pill
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              ShareMetricFormat.avgSpm(metrics),
-                              style: StradioTypography.metricHero(fontSize: 44),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'spm',
-                              style: StradioTypography.titleMuted(fontSize: 18),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.78),
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.92),
-                            ),
-                          ),
+                        Flexible(
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                width: 6,
-                                height: 6,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: StradioColors.rhythmViolet,
+                                width: 22,
+                                height: 22,
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Image.asset(
+                                  'assets/images/stradio-logo.png',
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => Container(
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: StradioColors.sonicCoral,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  ShareMetricFormat.resonanceLabel(metrics),
+                                  'Stradio',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: StradioTypography.microCap(
-                                    color: StradioColors.textPrimary,
+                                  style: StradioTypography.headingSmall(
+                                    fontSize: 15,
+                                    color: Colors.white,
+                                  ).copyWith(shadows: _glassTextShadow),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _DarkStatusPill(
+                          text: statusBadgeText,
+                          dotColor: StradioColors.sonicCoral,
+                          uppercase: metrics.totalSteps > 0,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Hero Split Row: Big White SPM left + Coral SPM & Subtitle right
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              ShareMetricFormat.avgSpm(metrics),
+                              style: StradioTypography.metricHero(
+                                fontSize: 48,
+                                color: Colors.white,
+                              ).copyWith(
+                                height: 0.95,
+                                fontWeight: FontWeight.w700,
+                                shadows: _glassTextShadow,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'SPM',
+                                style: StradioTypography.headingSmall(
+                                  fontSize: 15,
+                                  color: StradioColors.sonicCoral,
+                                ).copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  'Average Stride Rhythm',
+                                  maxLines: 1,
+                                  style: StradioTypography.metricLabel(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                  ).copyWith(
+                                    fontSize: 10.5,
+                                    shadows: _glassTextShadow,
                                   ),
                                 ),
                               ),
@@ -268,58 +381,114 @@ class _ClassicWaveGlassCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
 
-                    // 20 Colored Cadence Stems
+                    // 15 Rounded Vertical Cadence Bars + Zone Labels
                     SizedBox(
-                      height: 48,
+                      height: 52,
                       child: stems.isEmpty
                           ? Center(
                               child: Text(
                                 'No cadence samples yet',
-                                style: StradioTypography.metricLabel(),
+                                style: StradioTypography.metricLabel(
+                                  color: Colors.white.withValues(alpha: 0.78),
+                                ),
                               ),
                             )
-                          : _GlassStemBars(stems: stems),
+                          : _ClassicEditorialStems(stems: stems),
                     ),
-                    const SizedBox(height: 12),
-
-                    // 3 White Frosted Telemetry Pods
+                    const SizedBox(height: 6),
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: _WhiteTelemetryPod(
-                            value: ShareMetricFormat.distanceKm(metrics),
-                            label: 'Distance',
+                        Text(
+                          'WARMUP',
+                          style: StradioTypography.microCap(
+                            color: Colors.white.withValues(alpha: 0.78),
+                          ).copyWith(fontSize: 8.5, letterSpacing: 0.5),
+                        ),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              lockZoneLabel,
+                              style: StradioTypography.microCap(
+                                color: const Color(0xFFFF9C87),
+                              ).copyWith(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: _WhiteTelemetryPod(
-                            value: metrics.formattedDuration,
-                            label: 'Duration',
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: _WhiteTelemetryPod(
-                            value: ShareMetricFormat.paceShort(metrics),
-                            label: 'Pace (/km)',
-                          ),
+                        Text(
+                          'FINISH',
+                          style: StradioTypography.microCap(
+                            color: Colors.white.withValues(alpha: 0.78),
+                          ).copyWith(fontSize: 8.5, letterSpacing: 0.5),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.22),
+                    ),
+                    const SizedBox(height: 10),
 
-                    // Footer: Adaptive Audio Mix + STRADIO Brand Tag
-                    _GlassCardFooter(soundPack: soundPack),
+                    // Borderless 3-Column Metrics Row
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _EditorialMetricColumn(
+                            label: 'DISTANCE',
+                            value: ShareMetricFormat.distanceShort(metrics),
+                            unit: ' km',
+                            align: CrossAxisAlignment.start,
+                          ),
+                        ),
+                        Expanded(
+                          child: _EditorialMetricColumn(
+                            label: 'DURATION',
+                            value: metrics.formattedDuration,
+                            align: CrossAxisAlignment.center,
+                          ),
+                        ),
+                        Expanded(
+                          child: _EditorialMetricColumn(
+                            label: 'PACE',
+                            value: ShareMetricFormat.paceShort(metrics),
+                            unit: ' /km',
+                            align: CrossAxisAlignment.end,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Dark Smoked Footer Pill
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF14141E).withValues(alpha: 0.50),
+                        borderRadius: BorderRadius.circular(StradioRadii.full),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
+                        ),
+                      ),
+                      child: _WhiteGlassFooterRow(soundPack: soundPack),
+                    ),
                   ],
                 ),
               ),
 
               // Bottom Dual-Layer Filled Acoustic Ribbon Wave
               const SizedBox(
-                height: 22,
+                height: 18,
                 child: CustomPaint(
                   painter: _BottomAcousticWaveCrestPainter(),
                 ),
@@ -327,22 +496,19 @@ class _ClassicWaveGlassCard extends StatelessWidget {
             ],
           ),
         ),
-        const Positioned(top: -4, left: -4, child: _BoundingBoxCornerRing()),
-        const Positioned(top: -4, right: -4, child: _BoundingBoxCornerRing()),
-        const Positioned(bottom: -4, left: -4, child: _BoundingBoxCornerRing()),
-        const Positioned(
-          bottom: -4,
-          right: -4,
-          child: _BoundingBoxCornerRing(),
-        ),
+        const Positioned(top: -5, left: -5, child: _BoundingBoxCornerRing()),
+        const Positioned(top: -5, right: -5, child: _BoundingBoxCornerRing()),
+        const Positioned(bottom: -5, left: -5, child: _BoundingBoxCornerRing()),
+        const Positioned(bottom: -5, right: -5, child: _BoundingBoxCornerRing()),
       ],
     );
   }
 }
 
-/// 2. Orbital Nexus (Mockup #02):
-/// Circular frosted orb with dashed radar & 3D harmonic bell-curve mountain crest
-/// interlocking with a 3-pod white frosted capsule dock + bottom ribbon wave.
+/// 2. Orbital Nexus (Phase 5 Editorial Clear Optical Glassmorphism):
+/// Large circular optical glass orb (STRIDE RESONANCE + hero SPM + Harmonic Lock pill + glowing arc
+/// + subtle bottom waves) paired with a detached 3-column clear optical glass bottom capsule
+/// and 4 corner anchor circles.
 class _OrbitalNexusGlassCard extends StatelessWidget {
   const _OrbitalNexusGlassCard({
     required this.metrics,
@@ -358,170 +524,173 @@ class _OrbitalNexusGlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      key: const Key('photo_glass_orbital_nexus'),
-      width: 282,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Top Circular Frosted Orb (204x204)
-          _FrostedSurface(
-            width: 204,
-            height: 204,
-            borderRadius: BorderRadius.circular(StradioRadii.full),
-            fill: fill,
-            highContrast: highContrast,
-            padding: EdgeInsets.zero,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // Concentric Dashed Radar Ring + 3D Harmonic Bell-Curve Mountain Crest
-                const Positioned.fill(
-                  child: Padding(
-                    padding: EdgeInsets.all(14),
-                    child: CustomPaint(
-                      painter: _OrbitalMountainCrestPainter(),
-                    ),
-                  ),
-                ),
+    final progress = metrics.totalSteps > 0
+        ? (metrics.rhythmScorePercent / 100.0).clamp(0.15, 0.96)
+        : 0.0;
+    final statusBadgeText = metrics.totalSteps > 0
+        ? '${ShareMetricFormat.syncPercentText(metrics)} Harmonic Lock'
+        : ShareMetricFormat.resonanceLabel(metrics);
 
-                // Soft Radial Frosted Pillow behind SPM digits for crisp contrast
-                Container(
-                  width: 132,
-                  height: 108,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        StradioColors.surfaceCard.withValues(alpha: 0.90),
-                        StradioColors.surfaceCard.withValues(alpha: 0.55),
-                        StradioColors.surfaceCard.withValues(alpha: 0.0),
-                      ],
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        SizedBox(
+          key: const Key('photo_glass_orbital_nexus'),
+          width: 282,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Circular Clear Optical Glass Orb
+              _FrostedSurface(
+                width: 226,
+                height: 226,
+                borderRadius: BorderRadius.circular(StradioRadii.full),
+                fill: fill,
+                highContrast: highContrast,
+                clearOptical: true,
+                padding: EdgeInsets.zero,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _OrbitalResonanceRingPainter(
+                          progress: progress,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-
-                Padding(
-                  padding: const EdgeInsets.only(top: 18),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text(
-                            ShareMetricFormat.avgSpm(metrics),
-                            style: StradioTypography.metricHero(fontSize: 42),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'STRIDE RESONANCE',
+                              maxLines: 1,
+                              style: StradioTypography.microCap(
+                                color: Colors.white.withValues(alpha: 0.86),
+                              ).copyWith(
+                                fontSize: 9.5,
+                                letterSpacing: 1.2,
+                                shadows: _glassTextShadow,
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'spm',
-                            style: StradioTypography.titleMuted(fontSize: 16),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  ShareMetricFormat.avgSpm(metrics),
+                                  style: StradioTypography.metricHero(
+                                    fontSize: 48,
+                                    color: Colors.white,
+                                  ).copyWith(
+                                    height: 0.95,
+                                    fontWeight: FontWeight.w700,
+                                    shadows: _glassTextShadow,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'SPM',
+                                  style: StradioTypography.headingSmall(
+                                    fontSize: 13,
+                                    color: StradioColors.sonicCoral,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _DarkStatusPill(
+                            text: statusBadgeText,
+                            dotColor: StradioColors.sonicCoral,
+                            uppercase: false,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.88),
-                          borderRadius: BorderRadius.circular(
-                            StradioRadii.full,
-                          ),
-                          border: Border.all(color: Colors.white),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 5,
-                              height: 5,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: StradioColors.sonicCoral,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                ShareMetricFormat.resonanceLabel(metrics),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: StradioTypography.microCap(
-                                  color: StradioColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+              const SizedBox(height: 8),
 
-          // Interlocking Lower Capsule Dock (subtle 8px overlap with Orb)
-          Transform.translate(
-            offset: const Offset(0, -8),
-            child: _FrostedSurface(
-              width: 282,
-              borderRadius: BorderRadius.circular(28),
-              fill: fill,
-              highContrast: highContrast,
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _WhiteTelemetryPod(
-                          value: ShareMetricFormat.distanceKm(metrics),
-                          label: 'Distance',
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _WhiteTelemetryPod(
-                          value: metrics.formattedDuration,
-                          label: 'Duration',
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _WhiteTelemetryPod(
-                          value: ShareMetricFormat.paceShort(metrics),
-                          label: 'Pace (/km)',
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  _GlassCardFooter(soundPack: soundPack),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(StradioRadii.full),
-                    child: const SizedBox(
-                      height: 10,
-                      width: double.infinity,
-                      child: CustomPaint(
-                        painter: _BottomAcousticWaveCrestPainter(),
+              // Detached Lower Optical Glass Capsule
+              _FrostedSurface(
+                width: 282,
+                borderRadius: BorderRadius.circular(24),
+                fill: fill,
+                highContrast: highContrast,
+                clearOptical: true,
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IntrinsicHeight(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _EditorialMetricColumn(
+                              label: 'KM DIST',
+                              value: ShareMetricFormat.distanceShort(metrics),
+                              align: CrossAxisAlignment.center,
+                              labelFirst: false,
+                            ),
+                          ),
+                          VerticalDivider(
+                            width: 12,
+                            thickness: 1,
+                            color: Colors.white.withValues(alpha: 0.22),
+                          ),
+                          Expanded(
+                            child: _EditorialMetricColumn(
+                              label: 'DURATION',
+                              value: metrics.formattedDuration,
+                              align: CrossAxisAlignment.center,
+                              labelFirst: false,
+                            ),
+                          ),
+                          VerticalDivider(
+                            width: 12,
+                            thickness: 1,
+                            color: Colors.white.withValues(alpha: 0.22),
+                          ),
+                          Expanded(
+                            child: _EditorialMetricColumn(
+                              label: 'AVG /KM',
+                              value: ShareMetricFormat.paceShort(metrics),
+                              align: CrossAxisAlignment.center,
+                              labelFirst: false,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.18),
+                    ),
+                    const SizedBox(height: 8),
+                    _WhiteGlassFooterRow(soundPack: soundPack),
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const Positioned(top: 2, left: -4, child: _BoundingBoxCornerRing()),
+        const Positioned(top: 2, right: -4, child: _BoundingBoxCornerRing()),
+        const Positioned(bottom: -4, left: -4, child: _BoundingBoxCornerRing()),
+        const Positioned(bottom: -4, right: -4, child: _BoundingBoxCornerRing()),
+      ],
     );
   }
 }
@@ -768,49 +937,160 @@ class _GlassBrandHeader extends StatelessWidget {
   }
 }
 
-class _WhiteTelemetryPod extends StatelessWidget {
-  const _WhiteTelemetryPod({required this.value, required this.label});
+class _DarkStatusPill extends StatelessWidget {
+  const _DarkStatusPill({
+    required this.text,
+    required this.dotColor,
+    this.uppercase = true,
+  });
 
-  final String value;
-  final String label;
+  final String text;
+  final Color dotColor;
+  final bool uppercase;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.64),
-            Colors.white.withValues(alpha: 0.46),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.78)),
+        color: const Color(0xFF14141E).withValues(alpha: 0.56),
+        borderRadius: BorderRadius.circular(StradioRadii.full),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
       ),
-      child: Column(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              style: StradioTypography.headingSmall(fontSize: 17),
-            ),
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: dotColor),
           ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
+          const SizedBox(width: 5),
+          Flexible(
             child: Text(
-              label,
-              style: StradioTypography.metricLabel(
-                color: const Color(0xFF4A4658),
-              ),
+              uppercase ? text.toUpperCase() : text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: StradioTypography.microCap(
+                color: Colors.white,
+              ).copyWith(fontSize: 9.5, letterSpacing: 0.4),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EditorialMetricColumn extends StatelessWidget {
+  const _EditorialMetricColumn({
+    required this.label,
+    required this.value,
+    required this.align,
+    this.unit,
+    this.labelFirst = true,
+  });
+
+  final String label;
+  final String value;
+  final String? unit;
+  final CrossAxisAlignment align;
+  final bool labelFirst;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelWidget = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: StradioTypography.microCap(
+        color: Colors.white.withValues(alpha: 0.72),
+      ).copyWith(fontSize: 8.5, letterSpacing: 0.6, shadows: _glassTextShadow),
+    );
+
+    final valueWidget = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: value,
+              style: StradioTypography.headingSmall(
+                fontSize: 17,
+                color: Colors.white,
+              ).copyWith(
+                fontWeight: FontWeight.w700,
+                shadows: _glassTextShadow,
+              ),
+            ),
+            if (unit != null)
+              TextSpan(
+                text: unit,
+                style: StradioTypography.metricLabel(
+                  color: Colors.white.withValues(alpha: 0.82),
+                ).copyWith(fontSize: 10, shadows: _glassTextShadow),
+              ),
+          ],
+        ),
+        maxLines: 1,
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: align,
+      children: labelFirst
+          ? [labelWidget, const SizedBox(height: 2), valueWidget]
+          : [valueWidget, const SizedBox(height: 2), labelWidget],
+    );
+  }
+}
+
+class _WhiteGlassFooterRow extends StatelessWidget {
+  const _WhiteGlassFooterRow({required this.soundPack});
+
+  final StradioSoundPack soundPack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.headphones_rounded,
+                size: 13,
+                color: Colors.white.withValues(alpha: 0.90),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  soundPack.title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: StradioTypography.microCap(
+                    color: Colors.white,
+                  ).copyWith(
+                    fontSize: 10,
+                    letterSpacing: 0.5,
+                    shadows: _glassTextShadow,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          'stradio.app',
+          style: StradioTypography.metricLabel(
+            color: Colors.white.withValues(alpha: 0.78),
+          ).copyWith(fontSize: 10, shadows: _glassTextShadow),
+        ),
+      ],
     );
   }
 }
@@ -951,19 +1231,22 @@ class _GlassCardFooter extends StatelessWidget {
   }
 }
 
-/// 4 outer bounding-box corner rings shown in Mockups #01 & #02.
+/// 4 outer bounding-box corner rings shown on Classic Wave & Orbital Nexus.
 class _BoundingBoxCornerRing extends StatelessWidget {
   const _BoundingBoxCornerRing();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 12,
-      height: 12,
+      width: 11,
+      height: 11,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white,
-        border: Border.all(color: StradioColors.midnight, width: 2.2),
+        color: Colors.black.withValues(alpha: 0.22),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.85),
+          width: 1.6,
+        ),
       ),
     );
   }
@@ -1042,91 +1325,96 @@ class _BottomAcousticWaveCrestPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Paints the concentric dashed radar ring & 3D harmonic bell-curve mountain crest inside Orbital Nexus (Mockup #02).
-class _OrbitalMountainCrestPainter extends CustomPainter {
-  const _OrbitalMountainCrestPainter();
+/// Paints the luminous orbital progress arc, top coral apex node, and bottom acoustic
+/// ribbon waves inside Orbital Nexus.
+class _OrbitalResonanceRingPainter extends CustomPainter {
+  const _OrbitalResonanceRingPainter({required this.progress});
+
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final center = Offset(size.width * 0.5, size.height * 0.48);
-    final radarR = size.width * 0.36;
+    final center = Offset(size.width * 0.5, size.height * 0.5);
+    final ringRadius = size.width * 0.435;
+    final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
 
-    // 1. Dashed concentric radar ring
-    const dashCount = 36;
-    final dashPaint = Paint()
-      ..color = StradioColors.twilightPlum.withValues(alpha: 0.24)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    final radarRect = Rect.fromCircle(center: center, radius: radarR);
-    for (var i = 0; i < dashCount; i++) {
-      final angle = (i * 2 * math.pi) / dashCount;
-      canvas.drawArc(
-        radarRect,
-        angle,
-        (math.pi / dashCount) * 0.85,
-        false,
-        dashPaint,
-      );
+    // 1. Subtle orbit track
+    canvas.drawCircle(
+      center,
+      ringRadius,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.20)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2,
+    );
+
+    // 2. Luminous Coral -> Violet -> White progress arc
+    if (progress > 0) {
+      final sweep = 2 * math.pi * progress;
+      final arcPaint = Paint()
+        ..shader = SweepGradient(
+          startAngle: 0,
+          endAngle: 2 * math.pi,
+          transform: const GradientRotation(-math.pi / 2),
+          colors: [
+            StradioColors.sonicCoral,
+            StradioColors.rhythmViolet,
+            Colors.white.withValues(alpha: 0.85),
+            StradioColors.sonicCoral,
+          ],
+          stops: const [0.0, 0.45, 0.78, 1.0],
+        ).createShader(ringRect)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.0
+        ..strokeCap = StrokeCap.round;
+
+      canvas.drawArc(ringRect, -math.pi / 2, sweep, false, arcPaint);
     }
 
-    // 2. Layered Gaussian bell-curve mountain ridges rising in the upper hemisphere
-    for (var layer = 4; layer >= 0; layer--) {
-      final isMainCrest = layer == 1;
-      final isTopEcho = layer == 0;
-      final baseY = size.height * (0.37 + layer * 0.065);
-      final peakLift = size.height * (0.23 - layer * 0.025);
+    // 3. Glowing Sonic Coral node at 12 o'clock apex
+    final apex = Offset(center.dx, center.dy - ringRadius);
+    canvas.drawCircle(
+      apex,
+      6.5,
+      Paint()..color = StradioColors.sonicCoral.withValues(alpha: 0.30),
+    );
+    canvas.drawCircle(apex, 4.5, Paint()..color = StradioColors.sonicCoral);
 
+    // 4. Dual translucent acoustic wave ribbons along the lower orb edge
+    void drawRibbon(double ampFactor, double phase, Color color, double strokeW) {
       final path = Path();
-      const steps = 40;
+      const steps = 44;
       for (var i = 0; i <= steps; i++) {
         final t = i / steps;
-        final x = size.width * (0.14 + t * 0.72);
-        final u = (t - 0.5) * 3.8;
-        final bell = math.exp(-u * u);
-        final y = baseY - bell * peakLift;
+        final x = t * size.width;
+        final y =
+            size.height * 0.84 +
+            math.sin(t * 2.6 * math.pi + phase) * (size.height * ampFactor);
         if (i == 0) {
           path.moveTo(x, y);
         } else {
           path.lineTo(x, y);
         }
       }
-
-      final paint = Paint()
-        ..color = isMainCrest
-            ? StradioColors.sonicCoral
-            : (isTopEcho
-                  ? StradioColors.sonicCoral.withValues(alpha: 0.55)
-                  : StradioColors.twilightPlum.withValues(
-                      alpha: (0.45 - layer * 0.07).clamp(0.15, 0.45),
-                    ))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = isMainCrest ? 2.4 : 1.1
-        ..strokeCap = StrokeCap.round
-        ..isAntiAlias = true;
-
-      canvas.drawPath(path, paint);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeW
+          ..strokeCap = StrokeCap.round
+          ..isAntiAlias = true,
+      );
     }
 
-    // 3. Glowing apex node at the summit of the bell curve
-    final apex = Offset(size.width * 0.5, size.height * 0.16);
-    canvas.drawCircle(
-      apex,
-      4.2,
-      Paint()..color = Colors.white,
-    );
-    canvas.drawCircle(
-      apex,
-      4.2,
-      Paint()
-        ..color = StradioColors.sonicCoral
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8,
-    );
+    drawRibbon(0.036, 0.3, StradioColors.rhythmViolet.withValues(alpha: 0.75), 1.8);
+    drawRibbon(0.030, 2.2, StradioColors.sonicCoral.withValues(alpha: 0.85), 1.6);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _OrbitalResonanceRingPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 /// Paints the 7-layer 3D Topographic Scanline Ridge Graph over a subtle technical grid (Mockup #03).
@@ -1313,45 +1601,48 @@ class _StradioBrandWatermark extends StatelessWidget {
   }
 }
 
-class _GlassStemBars extends StatelessWidget {
-  const _GlassStemBars({required this.stems});
+class _ClassicEditorialStems extends StatelessWidget {
+  const _ClassicEditorialStems({required this.stems});
 
   final List<double> stems;
 
   @override
   Widget build(BuildContext context) {
     final maxVal = math.max(180.0, stems.reduce(math.max));
+    var peakIdx = 0;
+    for (var i = 1; i < stems.length; i++) {
+      if (stems[i] > stems[peakIdx]) peakIdx = i;
+    }
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         for (var i = 0; i < stems.length; i++)
-          Container(
-            width: 3.0,
-            height: 44 * (stems[i] / maxVal).clamp(0.20, 1.0),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: stems[i] >= 150
-                    ? [
-                        StradioColors.sonicCoral,
-                        StradioColors.sonicCoral.withValues(alpha: 0.45),
-                      ]
-                    : (stems[i] >= 130
-                          ? [
-                              StradioColors.rhythmViolet,
-                              StradioColors.rhythmViolet.withValues(
-                                alpha: 0.45,
-                              ),
-                            ]
-                          : [
-                              const Color(0xFF3C3947).withValues(alpha: 0.32),
-                              const Color(0xFF3C3947).withValues(alpha: 0.16),
-                            ]),
-              ),
-              borderRadius: BorderRadius.circular(StradioRadii.full),
-            ),
+          Builder(
+            builder: (context) {
+              final ratio = (stems[i] / maxVal).clamp(0.24, 1.0);
+              final isEdge = i < 2 || i >= stems.length - 2;
+              final Color barColor;
+              if (i == peakIdx) {
+                barColor = Colors.white.withValues(alpha: 0.94);
+              } else if (isEdge || stems[i] < 130) {
+                barColor = Colors.white.withValues(alpha: 0.55);
+              } else if (stems[i] >= 152) {
+                barColor = StradioColors.sonicCoral.withValues(alpha: 0.92);
+              } else {
+                barColor = StradioColors.rhythmViolet.withValues(alpha: 0.88);
+              }
+
+              return Container(
+                width: 8.5,
+                height: 50 * ratio,
+                decoration: BoxDecoration(
+                  color: barColor,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              );
+            },
           ),
       ],
     );

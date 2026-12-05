@@ -118,6 +118,10 @@ Dokumen ini merangkum rencana tindak lanjut (**follow-up refactor**) setelah mig
 - [x] **Earphones Recommendation Modal (`EarphonesRecommendationModal`):** Ubah kartu modal menjadi *transparent glassmorphism* (`BackdropFilter` + gradien putih transparan + border putih crisp + badge `Recommended` di atas judul).
 - [x] **Target, Sensor & Settings Sheets (`TargetCalibrationSheet`, `SensorCalibrationSheet`, `DaylightSettingsSheet`):** Ubah seluruh sheet menjadi *transparent glassmorphism* ringan (`sigma: 12`) dan perbarui bar `Sync Integrity` menjadi gradien `Twilight Plum -> Rhythm Violet -> Sonic Coral`.
 
+### Bagian Kedua — Photo Glass Editorial & ICM Runner Backdrop
+- [x] **Photo Glass — `Classic Wave` & `Orbital Nexus` (`lib/widgets/share/photo_glass_cards.dart`):** Upgrade `_FrostedSurface` dengan mode *clear optical glassmorphism* (`clearOptical: true`) sehingga background foto terlihat lebih jernih dan teks putih editorial terbaca kontras; perbarui layout `Classic Wave` (header Stradio + pil `GROOVE LOCK`, split `SPM` / `Average Stride Rhythm`, 15 batang cadence + `WARMUP / LOCK ZONE / FINISH`, metrik 3 kolom borderless, footer pil gelap + wave crest) dan `Orbital Nexus` (lingkaran resonansi dengan arc gradien & wave bawah + kapsul metrik 3 kolom terpisah + watermark `stradio.app`). Template `Topo Shard` tetap dipertahankan tanpa perubahan.
+- [x] **Share Studio ICM Runner Backdrop (`lib/screens/stradio/share_studio_screen.dart` & `share_template_models.dart`):** Tambahkan `assets/images/runner_bw_artsy_icm.jpg` sebagai preset background pertama tepat di sebelah kanan tombol `Add`.
+
 ---
 
 ## Post-MVP / Polish Backlog

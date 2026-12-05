@@ -41,6 +41,7 @@ class PhotoBackdropPreset {
     required this.tintSeed,
     this.icon = Icons.gradient_rounded,
     this.isNone = false,
+    this.assetImagePath,
   });
 
   final String id;
@@ -49,6 +50,7 @@ class PhotoBackdropPreset {
   final Color tintSeed;
   final IconData icon;
   final bool isNone;
+  final String? assetImagePath;
 
   static const PhotoBackdropPreset none = PhotoBackdropPreset(
     id: 'none',
@@ -76,6 +78,14 @@ class PhotoBackdropPreset {
   ];
 
   static const List<PhotoBackdropPreset> presets = [
+    PhotoBackdropPreset(
+      id: 'runner_icm',
+      label: 'Runner',
+      icon: Icons.directions_run_rounded,
+      gradientColors: [Color(0xFFF3EDE3), Color(0xFFD8D0C4), Color(0xFF423E3B)],
+      tintSeed: Color(0xFF8C847C),
+      assetImagePath: 'assets/images/runner_bw_artsy_icm.jpg',
+    ),
     PhotoBackdropPreset(
       id: 'morning_trail',
       label: 'Morning',
