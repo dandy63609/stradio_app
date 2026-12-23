@@ -52,12 +52,10 @@ class InMemoryRecordingStore implements RecordingStore {
 }
 
 RecordingService _fakeSensorService() => RecordingService(
-  source: (_) => Stream.value(
-    AccelerometerEvent(0.0, 0.0, 9.81, DateTime.now()),
-  ),
-  userSource: (_) => Stream.value(
-    UserAccelerometerEvent(0.0, 0.0, 0.0, DateTime.now()),
-  ),
+  source: (_) =>
+      Stream.value(AccelerometerEvent(0.0, 0.0, 9.81, DateTime.now())),
+  userSource: (_) =>
+      Stream.value(UserAccelerometerEvent(0.0, 0.0, 0.0, DateTime.now())),
 );
 
 void main() {
@@ -100,10 +98,7 @@ void main() {
           find.byKey(const Key('earphones_recommendation_modal')),
           findsNothing,
         );
-        expect(
-          StradioPreferencesService.hasSeenAudioRecommendation(),
-          isTrue,
-        );
+        expect(StradioPreferencesService.hasSeenAudioRecommendation(), isTrue);
         expect(find.byKey(const Key('swipe_to_start_pill')), findsOneWidget);
         expect(find.text('Sound'), findsOneWidget);
         expect(find.text('Cadence'), findsOneWidget);
@@ -111,7 +106,7 @@ void main() {
     );
 
     testWidgets(
-      'Pre-Run Target Calibration (Run & Rhythm Target) adjusts Pace, Distance chips, and Adaptive Tempo Scaling',
+      'Pre-Run Target Calibration (Run & Rhythm Target) adjusts Pace and Distance chips',
       (tester) async {
         final audioEngine = StradioAudioEngine.noop();
         await tester.pumpWidget(
@@ -151,7 +146,7 @@ void main() {
         await tester.tap(lockOptimalBtn);
         await tester.pump();
 
-        // Drag pace slider to the right (slower pace), select 10.0 km chip, and toggle Adaptive Tempo Scaling OFF
+        // Drag pace slider to the right (slower pace) and select 10.0 km chip
         await tester.drag(
           find.byKey(const Key('target_pace_slider')),
           const Offset(80, 0),
@@ -159,14 +154,9 @@ void main() {
         await tester.tap(find.byKey(const Key('target_distance_chip_10')));
         await tester.pump();
 
-        final tempoSwitch = find.byKey(
-          const Key('target_adaptive_tempo_switch'),
+        final applyBtn = find.byKey(
+          const Key('target_calibration_apply_button'),
         );
-        await tester.ensureVisible(tempoSwitch);
-        await tester.tap(tempoSwitch);
-        await tester.pump();
-
-        final applyBtn = find.byKey(const Key('target_calibration_apply_button'));
         await tester.ensureVisible(applyBtn);
         await tester.tap(applyBtn);
         await tester.pumpAndSettle();
@@ -177,13 +167,11 @@ void main() {
           greaterThan(StradioPreferencesService.defaultTargetPaceSecondsPerKm),
         );
         expect(StradioPreferencesService.loadTargetDistanceKm(), 10.0);
-        expect(StradioPreferencesService.loadAdaptiveTempoScaling(), isFalse);
-        expect(audioEngine.adaptiveTempoScalingEnabled, isFalse);
       },
     );
 
     testWidgets(
-      'Full 3-Surface flow: Pre-Run (select pack) -> Active Run (steps, mid-run pack swap, Hold 1.5s) -> Cadence Summary -> Share Rhythm Modal -> Save & New Run',
+      'Full 3-Surface flow: Pre-Run (select pack) -> Active Run (steps, mid-run pack swap, Hold 1.5s) -> Cadence Summary -> Save & New Run',
       (tester) async {
         final store = InMemoryRecordingStore();
         final postHog = PostHogTelemetryService(
@@ -207,18 +195,14 @@ void main() {
         await tester.pumpAndSettle();
 
         // Surface 1: test Audio Preview button & progress line bar on Unified Glass Capsule
-        await tester.tap(
-          find.byKey(const Key('pre_run_preview_audio_button')),
-        );
+        await tester.tap(find.byKey(const Key('pre_run_preview_audio_button')));
         await tester.pump(const Duration(milliseconds: 100));
         expect(audioEngine.isPreviewing, isTrue);
         expect(
           find.byKey(const Key('pre_run_preview_progress_bar')),
           findsOneWidget,
         );
-        await tester.tap(
-          find.byKey(const Key('pre_run_preview_audio_button')),
-        );
+        await tester.tap(find.byKey(const Key('pre_run_preview_audio_button')));
         await tester.pump();
         expect(audioEngine.isPreviewing, isFalse);
 
@@ -247,6 +231,14 @@ void main() {
         await tester.tap(find.byKey(const Key('swipe_to_start_pill')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('swipe_to_start_pill')), findsOneWidget);
+
+        // Letting go early springs back without starting a run
+        await tester.drag(
+          find.byKey(const Key('swipe_to_start_pill')),
+          const Offset(90, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(audioEngine.isSessionActive, isFalse);
 
         // Drag Swipe to start pill across the track -> triggers Active Run
         await tester.drag(
@@ -297,50 +289,29 @@ void main() {
         await gesture.up();
         await tester.pumpAndSettle();
 
-        expect(find.text('Cadence'), findsOneWidget);
-        expect(find.text('Flow'), findsOneWidget);
-        expect(
-          find.byKey(const Key('summary_hero_glass_circle')),
-          findsOneWidget,
-        );
-        expect(find.text('Squid Stride'), findsOneWidget);
+        expect(find.byKey(const Key('cadence_summary_page')), findsOneWidget);
         expect(foreground.isServiceActive, isFalse);
         // FR-6.1: run is auto-saved & run_completed captured immediately on finish,
         // even before tapping "Start new run".
         expect(store.saved.length, 1);
 
-        // Open streamlined Card 12 Share Run Rhythm sheet (no Quick Share row), then open ShareStudioScreen (9:16)
+        // Share report opens the card sheet and closes again.
+        await tester.ensureVisible(
+          find.byKey(const Key('export_ig_story_button')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('export_ig_story_button')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('share_run_rhythm_sheet')), findsOneWidget);
-        expect(find.text('Share Run Rhythm'), findsOneWidget);
-        expect(find.byKey(const Key('share_rhythm_quick_save')), findsNothing);
-        expect(find.byKey(const Key('share_rhythm_quick_copy')), findsNothing);
-        expect(
-          find.byKey(const Key('share_rhythm_quick_messages')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const Key('share_rhythm_primary_button')),
-          findsOneWidget,
-        );
-
-        final openStudioBtn = find.byKey(
-          const Key('share_rhythm_open_studio_button'),
-        );
-        await tester.ensureVisible(openStudioBtn);
-        await tester.tap(openStudioBtn);
+        await tester.tap(find.byKey(const Key('share_rhythm_close_button')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('share_studio_screen')), findsOneWidget);
-        expect(
-          find.byKey(const Key('share_save_gallery_button')),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.byKey(const Key('share_studio_back_button')));
-        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('share_run_rhythm_sheet')), findsNothing);
 
         // Tap Start new run -> persists recording, dispatches telemetry, returns to Surface 1
+        await tester.ensureVisible(
+          find.byKey(const Key('start_new_run_button')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('start_new_run_button')));
         await tester.pumpAndSettle();
         expect(store.saved.length, 1);
@@ -369,7 +340,10 @@ void main() {
 
         await tester.tap(find.byKey(const Key('pre_run_settings_button')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('daylight_settings_sheet')), findsOneWidget);
+        expect(
+          find.byKey(const Key('daylight_settings_sheet')),
+          findsOneWidget,
+        );
         expect(find.textContaining('UU PDP'), findsNothing);
 
         // Default telemetry switch is ON (true) -> toggle OFF calls postHog.setEnabled(false)
@@ -387,7 +361,9 @@ void main() {
         expect(find.text('Pengaturan'), findsOneWidget);
 
         // Re-open Earphone Recommendation modal from Settings
-        final guideBtn = find.byKey(const Key('settings_earphone_guide_button'));
+        final guideBtn = find.byKey(
+          const Key('settings_earphone_guide_button'),
+        );
         await tester.ensureVisible(guideBtn);
         await tester.tap(guideBtn);
         await tester.pumpAndSettle();
@@ -426,7 +402,9 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(find.byKey(const Key('simulate_stride_banner_button')));
+        await tester.tap(
+          find.byKey(const Key('simulate_stride_banner_button')),
+        );
         await tester.pump();
         expect(find.text('1'), findsOneWidget);
 
@@ -559,7 +537,7 @@ void main() {
 
         foreground.simulateNotificationAction('finish');
         await tester.pumpAndSettle();
-        expect(find.text('Cadence'), findsOneWidget);
+        expect(find.byKey(const Key('cadence_summary_page')), findsOneWidget);
         expect(foreground.isServiceActive, isFalse);
       },
     );
@@ -577,7 +555,8 @@ void main() {
             StradioApp(
               store: InMemoryRecordingStore(),
               recordingService: _fakeSensorService(),
-              foregroundNotificationService: NoopForegroundNotificationService(),
+              foregroundNotificationService:
+                  NoopForegroundNotificationService(),
               audioEngine: StradioAudioEngine.noop(),
               showFirstLaunchModal: false,
             ),
@@ -615,20 +594,17 @@ void main() {
     );
   });
 
-  test(
-    'ForegroundNotificationService bypasses throttle on Running <-> Paused state transition and formats clean consumer notification copy',
-    () {
-      final service = FlutterForegroundNotificationService();
-      expect(service.shouldDispatchUpdate(true, 1000), isTrue);
-      expect(service.shouldDispatchUpdate(true, 1300), isFalse);
-      expect(service.shouldDispatchUpdate(false, 1350), isTrue);
-      expect(service.shouldDispatchUpdate(false, 1500), isFalse);
-      expect(service.shouldDispatchUpdate(true, 1600), isTrue);
+  test('ForegroundNotificationService bypasses throttle on Running <-> Paused state transition and formats clean consumer notification copy', () {
+    final service = FlutterForegroundNotificationService();
+    expect(service.shouldDispatchUpdate(true, 1000), isTrue);
+    expect(service.shouldDispatchUpdate(true, 1300), isFalse);
+    expect(service.shouldDispatchUpdate(false, 1350), isTrue);
+    expect(service.shouldDispatchUpdate(false, 1500), isFalse);
+    expect(service.shouldDispatchUpdate(true, 1600), isTrue);
 
-      final text = service.formatWorkoutNotificationText(342, 65.0);
-      expect(text, 'Steps: 342 · 01:05');
-      expect(text.contains('/ 100'), isFalse);
-      expect(text.contains('Adaptive midpoint'), isFalse);
-    },
-  );
+    final text = service.formatWorkoutNotificationText(342, 65.0);
+    expect(text, 'Steps: 342 · 01:05');
+    expect(text.contains('/ 100'), isFalse);
+    expect(text.contains('Adaptive midpoint'), isFalse);
+  });
 }

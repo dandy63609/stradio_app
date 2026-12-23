@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stradio_app/evaluation/run_metrics_calculator.dart';
 import 'package:stradio_app/models/experiment_models.dart';
 
+List<DetectionEvent> _stepsAt(
+  double spm, {
+  required int count,
+  int startNs = 0,
+}) {
+  final intervalNs = (60e9 / spm).round();
+  return [
+    for (var i = 0; i < count; i++)
+      DetectionEvent(
+        detectionId: i,
+        sampleIndex: i,
+        peakTimestampNs: startNs + i * intervalNs,
+        outputTimestampNs: startNs + i * intervalNs + 10000000,
+        thresholdMps2: 11.0,
+      ),
+  ];
+}
+
 void main() {
   group('RunMetricsCalculator', () {
     test('handles empty inputs and zero durations safely', () {
@@ -175,6 +193,51 @@ void main() {
       );
       final runSecPerKm = 3600.0 / runSpeed;
       expect(runSecPerKm, inInclusiveRange(280.0, 340.0));
+    });
+
+    test('summary distance uses running strides even when activity is walking', () {
+      final detections = _stepsAt(165, count: 1650);
+      final summary = RunMetricsCalculator.computeSummary(
+        detections: detections,
+        samples: const [],
+        activity: Activity.walking,
+        activeDurationSeconds: 600,
+      );
+      final summarySecPerKm = 600 / summary.distanceKm;
+      final livePaceSecPerKm =
+          3600 /
+          RunMetricsCalculator.estimateLiveSpeedKmh(
+            liveCadenceSpm: 165,
+            activity: Activity.walking,
+          );
+      expect(summarySecPerKm, closeTo(livePaceSecPerKm, 2.0));
+    });
+
+    test('mixed walk/run distance sizes each segment by its own cadence', () {
+      final walk = _stepsAt(108, count: 540);
+      final run = _stepsAt(
+        165,
+        count: 825,
+        startNs: walk.last.peakTimestampNs + 10000000000,
+      );
+      double km(List<DetectionEvent> steps) =>
+          RunMetricsCalculator.estimateRunDistanceKm(
+            detections: steps,
+            totalSteps: steps.length,
+            activity: Activity.walking,
+          );
+      expect(km([...walk, ...run]), closeTo(km(walk) + km(run), 1e-9));
+      expect(km(run) / run.length, greaterThan(km(walk) / walk.length));
+    });
+
+    test('recovered session with only recent steps scales to the full count', () {
+      final recent = _stepsAt(165, count: 60);
+      final km = RunMetricsCalculator.estimateRunDistanceKm(
+        detections: recent,
+        totalSteps: 600,
+        activity: Activity.walking,
+      );
+      expect(km, closeTo(0.70, 0.02));
     });
 
     test('rollingCadenceSpm drops to 0.0 promptly when runner stops and decays on slowdown', () {

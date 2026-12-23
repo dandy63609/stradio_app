@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +12,7 @@ class StradioPreferencesService {
   StradioPreferencesService._();
 
   static const _keyPostHogApiKey = 'stradio_posthog_api_key';
+  static const _keyAnalyticsInstallId = 'stradio_analytics_install_id';
   static const _keyTargetBpm = 'stradio_target_bpm';
   static const _keyTargetSteps = 'stradio_target_steps';
   static const _keyDeveloperOverlay = 'stradio_developer_overlay';
@@ -25,11 +27,9 @@ class StradioPreferencesService {
   static const _keyStrideSensitivity = 'stradio_stride_sensitivity';
   static const _keyTargetPaceSecondsPerKm = 'stradio_target_pace_sec_per_km';
   static const _keyTargetDistanceKm = 'stradio_target_distance_km';
-  static const _keyAdaptiveTempoScaling = 'stradio_adaptive_tempo_scaling';
   static const double defaultStrideSensitivity = 1.68;
   static const int defaultTargetPaceSecondsPerKm = 360; // 6:00 /km
   static const double defaultTargetDistanceKm = 5.0;
-  static const bool defaultAdaptiveTempoScaling = true;
 
   static SharedPreferences? _prefs;
 
@@ -100,6 +100,23 @@ class StradioPreferencesService {
     final p = _prefs ?? await SharedPreferences.getInstance();
     _prefs = p;
     await p.setString(_keyPostHogApiKey, apiKey);
+  }
+
+  /// Returns this install's random analytics ID, creating it on first use.
+  /// It contains no personal or device information.
+  static Future<String> getOrCreateAnalyticsInstallId() async {
+    final p = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = p;
+    final existing = p.getString(_keyAnalyticsInstallId);
+    if (existing != null && existing.isNotEmpty) return existing;
+
+    final random = Random.secure();
+    final id = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    await p.setString(_keyAnalyticsInstallId, id);
+    return id;
   }
 
   /// Returns true if Dark Mode (Deep Obsidian) is enabled.
@@ -204,18 +221,4 @@ class StradioPreferencesService {
     _prefs = p;
     await p.setDouble(_keyTargetDistanceKm, km.clamp(1.0, 21.1));
   }
-
-  /// Whether dynamic tempo/pitch scaling (`GBA_SAND_HOP`) follows live cadence.
-  static bool loadAdaptiveTempoScaling() {
-    return _prefs?.getBool(_keyAdaptiveTempoScaling) ??
-        defaultAdaptiveTempoScaling;
-  }
-
-  /// Persists the `Adaptive Tempo Scaling` toggle from Run & Rhythm Target.
-  static Future<void> saveAdaptiveTempoScaling(bool enabled) async {
-    final p = _prefs ?? await SharedPreferences.getInstance();
-    _prefs = p;
-    await p.setBool(_keyAdaptiveTempoScaling, enabled);
-  }
 }
-

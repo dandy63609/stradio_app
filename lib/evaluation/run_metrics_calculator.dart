@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import '../models/experiment_models.dart';
@@ -52,6 +53,52 @@ class RunSummaryMetrics {
     final mins = (totalSecs ~/ 60).toString().padLeft(2, '0');
     final secs = (totalSecs % 60).toString().padLeft(2, '0');
     return '$mins:$secs';
+  }
+}
+
+/// Accumulates distance one confirmed step at a time, sizing each stride from
+/// the cadence at that moment so walking and running segments both count
+/// correctly within the same run.
+///
+/// Shared by the live screen and the post-run summary so both always agree.
+class StepDistanceEstimator {
+  StepDistanceEstimator({required this.fallbackActivity, this.heightCm});
+
+  static const int _cadenceWindowNs = 5000000000;
+
+  /// A longer gap means the runner stopped or paused, so cadence starts over.
+  static const int _maxStepGapNs = 2000000000;
+
+  /// Stride used only while cadence is unknown (first step after a stop).
+  final Activity fallbackActivity;
+  final double? heightCm;
+
+  final _recentStepsNs = ListQueue<int>();
+  double _meters = 0.0;
+
+  double get distanceKm => _meters / 1000.0;
+
+  void addStep(DetectionEvent step) {
+    final ts = step.peakTimestampNs;
+    if (_recentStepsNs.isNotEmpty) {
+      final gapNs = ts - _recentStepsNs.last;
+      if (gapNs <= 0 || gapNs > _maxStepGapNs) _recentStepsNs.clear();
+    }
+    _recentStepsNs.addLast(ts);
+    while (_recentStepsNs.first < ts - _cadenceWindowNs) {
+      _recentStepsNs.removeFirst();
+    }
+
+    double? cadenceSpm;
+    if (_recentStepsNs.length >= 2) {
+      final spanSeconds = (ts - _recentStepsNs.first) / 1e9;
+      cadenceSpm = (_recentStepsNs.length - 1) * 60.0 / spanSeconds;
+    }
+    _meters += RunMetricsCalculator.strideLengthMeters(
+      fallbackActivity,
+      heightCm: heightCm,
+      cadenceSpm: cadenceSpm,
+    );
   }
 }
 
@@ -130,6 +177,33 @@ class RunMetricsCalculator {
   }) {
     if (steps <= 0) return 0.0;
     return (steps * strideLengthMeters(activity, heightCm: heightCm)) / 1000.0;
+  }
+
+  /// Distance in kilometers for a whole run, sizing each stride from the cadence
+  /// around it (see [StepDistanceEstimator]).
+  ///
+  /// When [totalSteps] exceeds [detections] (a recovered session keeps only its
+  /// latest steps), the missing steps use the average stride of the known ones.
+  static double estimateRunDistanceKm({
+    required List<DetectionEvent> detections,
+    required int totalSteps,
+    required Activity activity,
+    double? heightCm,
+  }) {
+    if (totalSteps <= 0) return 0.0;
+    if (detections.isEmpty) {
+      return estimateDistanceKm(
+        steps: totalSteps,
+        activity: activity,
+        heightCm: heightCm,
+      );
+    }
+    final estimator = StepDistanceEstimator(
+      fallbackActivity: activity,
+      heightCm: heightCm,
+    );
+    detections.forEach(estimator.addStep);
+    return estimator.distanceKm * totalSteps / detections.length;
   }
 
   /// Speed in km/h from distance (km) and active elapsed duration (seconds).
@@ -287,8 +361,9 @@ class RunMetricsCalculator {
               ? (endTs - startTs) / 1e9
               : 0.0);
 
-    final distanceKm = estimateDistanceKm(
-      steps: totalSteps,
+    final distanceKm = estimateRunDistanceKm(
+      detections: detections,
+      totalSteps: totalSteps,
       activity: activity,
       heightCm: heightCm,
     );

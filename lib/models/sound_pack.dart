@@ -20,8 +20,8 @@ enum BackgroundLayerMode {
   /// fades in bar-aligned at >= 130 SPM and fades out after < 120 SPM for 3s.
   dualStemBarAligned,
 
-  /// Single continuous loop from session start with dynamic playback rate scaling.
-  continuousTempoScaled,
+  /// Single continuous loop from session start at its original tempo.
+  continuous,
 }
 
 /// How Layer 2 (step SFX) selects samples and pitch per footstrike.
@@ -58,8 +58,6 @@ class StradioSoundPack {
     this.secondaryLoopAsset,
     this.stepSfxAssets = const [],
     this.baseBpm,
-    this.minPlaybackRate = 1.0,
-    this.maxPlaybackRate = 1.0,
     this.rightStepPitchRate = 1.0,
   });
 
@@ -87,10 +85,8 @@ class StradioSoundPack {
   /// Full Flutter asset paths (`assets/audio/...`) preloaded into `Soundpool`.
   final List<String> stepSfxAssets;
 
-  /// Reference BPM for bar-alignment (`LARI_NGACIR`: 140) or rate scaling (`GBA_SAND_HOP`: 132.5).
+  /// Reference BPM for bar-alignment (`LARI_NGACIR`: 140) or sync scoring (`GBA_SAND_HOP`: 132.5).
   final double? baseBpm;
-  final double minPlaybackRate;
-  final double maxPlaybackRate;
 
   /// Playback rate used on even (right-foot) steps when [stepSfxMode] is
   /// [StepSfxMode.microPitchAlternating].
@@ -101,16 +97,6 @@ class StradioSoundPack {
     final bpm = baseBpm;
     if (bpm == null || bpm <= 0) return null;
     return ((4.0 * 60000.0) / bpm).round();
-  }
-
-  /// Computes clamped dynamic playback rate for [BackgroundLayerMode.continuousTempoScaled].
-  double computePlaybackRate(double cadenceSpm) {
-    if (backgroundMode != BackgroundLayerMode.continuousTempoScaled) {
-      return 1.0;
-    }
-    final bpm = baseBpm;
-    if (bpm == null || bpm <= 0 || cadenceSpm <= 0) return 1.0;
-    return (cadenceSpm / bpm).clamp(minPlaybackRate, maxPlaybackRate);
   }
 
   /// Estimates target step cadence (SPM) from a target running or walking pace
@@ -138,16 +124,8 @@ class StradioSoundPack {
   double computeSyncIntegrity({required int targetPaceSecondsPerKm}) {
     final cadence = estimateCadenceFromPace(targetPaceSecondsPerKm);
     final rawScore = switch (backgroundMode) {
-      BackgroundLayerMode.continuousTempoScaled => () {
-        final refBpm = baseBpm ?? 132.5;
-        final minBand = refBpm * minPlaybackRate;
-        final maxBand = refBpm * maxPlaybackRate;
-        if (cadence >= minBand && cadence <= maxBand) {
-          return 99.4 - (cadence - refBpm).abs() * 0.08;
-        }
-        final excess = cadence < minBand ? minBand - cadence : cadence - maxBand;
-        return 97.0 - excess * 0.65;
-      }(),
+      BackgroundLayerMode.continuous =>
+        99.4 - (cadence - (baseBpm ?? 132.5)).abs() * 0.14,
       BackgroundLayerMode.dualStemBarAligned => () {
         final sweetSpot = (baseBpm ?? 140.0) + 14.0;
         return 99.2 - (cadence - sweetSpot).abs() * 0.14;
@@ -210,8 +188,8 @@ class StradioSoundPack {
       title: 'GBA Sand Hop',
       artist: '16-Bit Nostalgia',
       categoryLabel: '16-Bit Nostalgia',
-      tagline: 'Tempo-scaled coastal loop + crunchy sand footsteps',
-      backgroundMode: BackgroundLayerMode.continuousTempoScaled,
+      tagline: 'Steady coastal loop + crunchy sand footsteps',
+      backgroundMode: BackgroundLayerMode.continuous,
       stepSfxMode: StepSfxMode.roundRobin,
       primaryLoopAsset: 'assets/audio/gba_sand_hop/hoenn_island_loop.ogg',
       stepSfxAssets: [
@@ -220,8 +198,6 @@ class StradioSoundPack {
         'assets/audio/gba_sand_hop/gba_sand_03.mp3',
       ],
       baseBpm: 132.5,
-      minPlaybackRate: 0.90,
-      maxPlaybackRate: 1.18,
     ),
     StradioSoundPack(
       id: SoundPackId.squid,

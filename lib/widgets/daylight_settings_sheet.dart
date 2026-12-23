@@ -1,11 +1,10 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/stradio_strings.dart';
 import '../models/experiment_models.dart';
 import '../theme/stradio_theme.dart';
+import 'glass_surface.dart';
 
 /// Compact Daylight Settings Sheet reachable from Surface 1 top-right icon.
 ///
@@ -129,9 +128,8 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
     try {
       await widget.onClearHistory();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.historyClearedMessage)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.historyClearedMessage)));
     } finally {
       if (mounted) setState(() => _clearing = false);
     }
@@ -143,216 +141,190 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
-    return ClipRRect(
+    return GlassSurface(
+      backdrop: GlassBackdrop.runnerPhoto,
+      key: const Key('daylight_settings_sheet'),
       borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-        child: Container(
-          key: const Key('daylight_settings_sheet'),
-          width: double.infinity,
-          padding: EdgeInsets.fromLTRB(
-            20,
-            12,
-            20,
-            20 + bottomPadding + bottomInset,
-          ),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.white.withValues(alpha: 0.58),
-                StradioColors.warmIvory.withValues(alpha: 0.46),
-              ],
-            ),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.85),
-              width: 1.25,
-            ),
-          ),
-          child: RepaintBoundary(
-            child: SingleChildScrollView(
-              child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: StradioColors.borderSubtle,
-                      borderRadius: BorderRadius.circular(StradioRadii.full),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        s.settingsTitle,
-                        style: StradioTypography.headingSmall(fontSize: 20),
-                      ),
-                    ),
-                    IconButton(
-                      key: const Key('settings_sheet_close_button'),
-                      onPressed: () => Navigator.of(context).pop(),
-                      tooltip: s.closeLabel,
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // 1. Anonymous Telemetry Toggle (Default ON)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        20 + bottomPadding + bottomInset,
+      ),
+      child: RepaintBoundary(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.56),
-                    borderRadius: BorderRadius.circular(StradioRadii.lg),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.82),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.analyticsOptInTitle,
-                              style: StradioTypography.pillBadge(),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              s.analyticsOptInSubtitle,
-                              style: StradioTypography.metricLabel(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Switch(
-                        key: const Key('settings_analytics_optin_switch'),
-                        value: _profile.analyticsEnabled,
-                        onChanged: (enabled) => _commitProfile(
-                          _profile.copyWith(analyticsEnabled: enabled),
-                        ),
-                      ),
-                    ],
+                    color: StradioColors.borderSubtle,
+                    borderRadius: BorderRadius.circular(StradioRadii.full),
                   ),
                 ),
-                const SizedBox(height: 12),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.settingsTitle,
+                      style: StradioTypography.headingSmall(fontSize: 20),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('settings_sheet_close_button'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: s.closeLabel,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
 
-                // 2. Language Switcher (EN / ID)
-                Row(
+              // 1. Anonymous Telemetry Toggle (Default ON)
+              GlassSurface.inset(
+                borderRadius: BorderRadius.circular(StradioRadii.lg),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        s.languageLabel,
-                        style: StradioTypography.pillBadge(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.analyticsOptInTitle,
+                            style: StradioTypography.pillBadge(),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            s.analyticsOptInSubtitle,
+                            style: StradioTypography.metricLabel(),
+                          ),
+                        ],
                       ),
                     ),
-                    SegmentedButton<AppLanguage>(
-                      key: const Key('settings_language_segmented'),
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: AppLanguage.en, label: Text('EN')),
-                        ButtonSegment(value: AppLanguage.id, label: Text('ID')),
-                      ],
-                      selected: {_profile.language},
-                      onSelectionChanged: (selection) {
-                        _commitProfile(
-                          _profile.copyWith(language: selection.first),
-                        );
-                      },
+                    const SizedBox(width: 8),
+                    Switch(
+                      key: const Key('settings_analytics_optin_switch'),
+                      value: _profile.analyticsEnabled,
+                      onChanged: (enabled) => _commitProfile(
+                        _profile.copyWith(analyticsEnabled: enabled),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+              ),
+              const SizedBox(height: 12),
 
-                // 3. Optional Height Calibration (cm)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const Key('settings_height_field'),
-                        controller: _heightController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(3),
-                        ],
-                        decoration: InputDecoration(
-                          labelText: s.heightFieldLabel,
-                          hintText: '170',
-                          errorText: _heightError,
-                          filled: true,
-                          fillColor: Colors.white.withValues(alpha: 0.56),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(StradioRadii.md),
-                            borderSide: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.85),
-                            ),
+              // 2. Language Switcher (EN / ID)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.languageLabel,
+                      style: StradioTypography.pillBadge(),
+                    ),
+                  ),
+                  SegmentedButton<AppLanguage>(
+                    key: const Key('settings_language_segmented'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: AppLanguage.en, label: Text('EN')),
+                      ButtonSegment(value: AppLanguage.id, label: Text('ID')),
+                    ],
+                    selected: {_profile.language},
+                    onSelectionChanged: (selection) {
+                      _commitProfile(
+                        _profile.copyWith(language: selection.first),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // 3. Optional Height Calibration (cm)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('settings_height_field'),
+                      controller: _heightController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(3),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: s.heightFieldLabel,
+                        hintText: '170',
+                        errorText: _heightError,
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.56),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(StradioRadii.md),
+                          borderSide: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.85),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      height: 54,
-                      child: OutlinedButton(
-                        key: const Key('settings_save_height_button'),
-                        onPressed: _saveHeight,
-                        child: Text(s.saveLabel),
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    height: 54,
+                    child: OutlinedButton(
+                      key: const Key('settings_save_height_button'),
+                      onPressed: _saveHeight,
+                      child: Text(s.saveLabel),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 14),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
 
-                // 4. Re-open First-Launch Earphone Recommendation (with tactile color transition)
-                _AnimatedActionButton(
-                  buttonKey: const Key('settings_earphone_guide_button'),
-                  icon: Icons.headphones_rounded,
-                  label: s.earphoneGuideAction,
-                  baseColor: Colors.white.withValues(alpha: 0.56),
-                  pressedColor: StradioColors.glowVioletSoft,
-                  foregroundColor: StradioColors.textPrimary,
-                  pressedForegroundColor: StradioColors.twilightPlum,
-                  pressedBorderColor: StradioColors.twilightPlum,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    widget.onShowEarphoneGuide();
-                  },
-                ),
-                const SizedBox(height: 10),
+              // 4. Re-open First-Launch Earphone Recommendation (with tactile color transition)
+              _AnimatedActionButton(
+                buttonKey: const Key('settings_earphone_guide_button'),
+                icon: Icons.headphones_rounded,
+                label: s.earphoneGuideAction,
+                baseColor: Colors.white.withValues(alpha: 0.56),
+                pressedColor: StradioColors.glowVioletSoft,
+                foregroundColor: StradioColors.textPrimary,
+                pressedForegroundColor: StradioColors.twilightPlum,
+                pressedBorderColor: StradioColors.twilightPlum,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  widget.onShowEarphoneGuide();
+                },
+              ),
+              const SizedBox(height: 10),
 
-                // 5. Clear Local Workout History (with tactile coral color transition)
-                _AnimatedActionButton(
-                  buttonKey: const Key('settings_clear_history_button'),
-                  icon: Icons.delete_outline_rounded,
-                  label: s.clearHistoryAction,
-                  baseColor: Colors.white.withValues(alpha: 0.56),
-                  pressedColor: StradioColors.glowCoralSoft,
-                  foregroundColor: StradioColors.textAccentDeep,
-                  pressedForegroundColor: StradioColors.textAccentDeep,
-                  pressedBorderColor: StradioColors.sonicCoral,
-                  onTap: _clearing ? null : _confirmAndClearHistory,
-                ),
-              ],
-            ),
+              // 5. Clear Local Workout History (with tactile coral color transition)
+              _AnimatedActionButton(
+                buttonKey: const Key('settings_clear_history_button'),
+                icon: Icons.delete_outline_rounded,
+                label: s.clearHistoryAction,
+                baseColor: Colors.white.withValues(alpha: 0.56),
+                pressedColor: StradioColors.glowCoralSoft,
+                foregroundColor: StradioColors.textAccentDeep,
+                pressedForegroundColor: StradioColors.textAccentDeep,
+                pressedBorderColor: StradioColors.sonicCoral,
+                onTap: _clearing ? null : _confirmAndClearHistory,
+              ),
+            ],
           ),
         ),
       ),
-    ),
     );
   }
 }

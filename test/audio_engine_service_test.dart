@@ -98,14 +98,6 @@ void main() {
       );
     });
 
-    test('GBA_SAND_HOP clamps playback rate to [0.90, 1.18] around 132.5 BPM', () {
-      final pack = StradioSoundPack.byId(SoundPackId.gbaSandHop);
-      expect(pack.computePlaybackRate(90.0), closeTo(0.90, 1e-6));
-      expect(pack.computePlaybackRate(132.5), closeTo(1.00, 1e-6));
-      expect(pack.computePlaybackRate(150.0), closeTo(150.0 / 132.5, 1e-6));
-      expect(pack.computePlaybackRate(190.0), closeTo(1.18, 1e-6));
-    });
-
     test('assigns unified categoryLabel and producerCredit across all 6 packs', () {
       expect(
         StradioSoundPack.catalog.map((p) => p.categoryLabel),
@@ -281,7 +273,7 @@ void main() {
     );
 
     test(
-      'GBA_SAND_HOP: dynamic playback rate + round-robin sand footsteps (01 -> 02 -> 03 -> 01)',
+      'GBA_SAND_HOP: tempo stays fixed at any cadence + round-robin sand footsteps (01 -> 02 -> 03 -> 01)',
       () async {
         final primary = _FakeLoopBackend();
         final sfx = _FakeSfxBackend();
@@ -300,10 +292,10 @@ void main() {
           equals(['assets/audio/gba_sand_hop/hoenn_island_loop.ogg']),
         );
 
-        await engine.onStepDetected(cadenceSpm: 145.75); // 1.10x
+        await engine.onStepDetected(cadenceSpm: 145.75); // jog
         await engine.onStepDetected(cadenceSpm: 145.75);
-        await engine.onStepDetected(cadenceSpm: 180.0); // clamped 1.18x
-        await engine.onStepDetected(cadenceSpm: 100.0); // clamped 0.90x
+        await engine.onStepDetected(cadenceSpm: 180.0); // sprint
+        await engine.onStepDetected(cadenceSpm: 100.0); // walk
 
         expect(
           sfx.plays.map((p) => p.assetPath),
@@ -314,13 +306,7 @@ void main() {
             'assets/audio/gba_sand_hop/gba_sand_01.mp3',
           ]),
         );
-        expect(engine.currentPlaybackRate, closeTo(0.90, 1e-6));
-
-        // Disabling Adaptive Tempo Scaling locks GBA_SAND_HOP playback rate at 1.00x
-        engine.setAdaptiveTempoScaling(false);
-        expect(engine.currentPlaybackRate, closeTo(1.00, 1e-6));
-        await engine.onStepDetected(cadenceSpm: 170.0);
-        expect(engine.currentPlaybackRate, closeTo(1.00, 1e-6));
+        expect(primary.rates, everyElement(1.0));
 
         await engine.dispose();
       },

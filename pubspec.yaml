@@ -83,6 +83,8 @@ flutter:
     - assets/images/earphones_recommendation.jpg
     - assets/images/pre_run_runner.png
     - assets/images/runner_bw_artsy_icm.jpg
+    - assets/images/runner_frost.png
+    - assets/images/harmonic_orb.jpg
     - assets/images/forest_trail_backdrop.jpg
     - assets/design/ribbon_tight_corner.png
     - assets/audio/breakbeat_fvnky/drums_1_step.mp3
@@ -99,9 +101,6 @@ flutter:
     - assets/audio/squid/squid_1.MP3
     - assets/audio/squid/squid_2.MP3
 
-  shaders:
-    - shaders/liquid_glass.frag
-
   fonts:
     - family: Sora
       fonts:
@@ -109,12 +108,24 @@ flutter:
           weight: 500
         - asset: assets/fonts/Sora-SemiBold.ttf
           weight: 600
+        - asset: assets/fonts/Sora-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Sora-ExtraBold.ttf
+          weight: 800
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Regular.ttf
           weight: 400
         - asset: assets/fonts/Inter-Medium.ttf
           weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+    - family: Space Grotesk
+      fonts:
+        - asset: assets/fonts/SpaceGrotesk-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/SpaceGrotesk-Bold.ttf
+          weight: 700
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

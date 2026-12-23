@@ -160,6 +160,63 @@ void main() {
       expect(benchmarkVariants, ['A1', 'A2', 'B1', 'B2']);
     });
 
+    test('normal run without replay sends no benchmark or ground-truth data', () async {
+      final sentPayloads = <Map<String, Object?>>[];
+      final service = PostHogTelemetryService(
+        apiKey: 'phc_live_key',
+        installId: 'install-a',
+        transport: (uri, payload) async {
+          sentPayloads.add(payload);
+          return 200;
+        },
+      );
+
+      await service.captureWorkoutAndBenchmarks(
+        recording: SavedRecording(
+          recordingId: 'REC_20261223_001',
+          createdAt: DateTime.utc(2026, 12, 23),
+          config: const ExperimentConfig(
+            participantId: 'Runner',
+            activity: Activity.walking,
+            phonePlacement: PhonePlacement.hand,
+            placementDetail: 'Right hand',
+            trialNumber: 1,
+          ),
+          samples: const [],
+          liveStepCount: 1650,
+          replayDetections: const {},
+          includeRawSamples: false,
+        ),
+        metrics: const RunSummaryMetrics(
+          totalSteps: 1650,
+          activeDurationSeconds: 600,
+          liveCadenceSpm: 165,
+          averageCadenceSpm: 165,
+          distanceKm: 1.94,
+          speedKmh: 11.6,
+          targetBpm: 165,
+          rhythmScorePercent: 100,
+          cadenceBucketsSpm: [165],
+        ),
+        health: const SensorHealthReport(
+          sampleCount: 300,
+          requestedRateHz: 100,
+          effectiveRateHz: 100,
+          sampleDrops: 0,
+          latestTimestampNs: 3000000000,
+        ),
+      );
+
+      expect(sentPayloads, hasLength(1));
+      expect(sentPayloads.first['event'], 'run_completed');
+      expect(sentPayloads.first['distinct_id'], 'install-a');
+      final props = sentPayloads.first['properties'] as Map<String, Object?>;
+      expect(props['distinct_id'], 'install-a');
+      expect(props['total_steps'], 1650);
+      expect(props.containsKey('ground_truth_steps'), isFalse);
+      expect(props.containsKey('live_matches_replay'), isFalse);
+    });
+
     test('includes sfx_pack_selected in run_started and fails silently offline', () async {
       final sentPayloads = <Map<String, Object?>>[];
       final service = PostHogTelemetryService(

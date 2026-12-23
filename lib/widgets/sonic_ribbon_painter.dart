@@ -17,6 +17,15 @@ class SonicRibbonPainter extends CustomPainter {
     this.opacity = 1.0,
   });
 
+  static const int _waveSteps = 60;
+
+  /// Smooth bell that calms the wave towards both edges. It never changes, so
+  /// it is worked out once instead of for every point of every frame.
+  static final List<double> _envelope = [
+    for (var i = 0; i <= _waveSteps; i++)
+      math.pow(math.sin(i / _waveSteps * math.pi).abs(), 0.85).toDouble(),
+  ];
+
   final double phase;
   final double amplitude;
   final double pulseBoost;
@@ -140,12 +149,11 @@ class SonicRibbonPainter extends CustomPainter {
       ..isAntiAlias = true;
 
     final path = Path();
-    const steps = 80;
+    const steps = _waveSteps;
     for (var i = 0; i <= steps; i++) {
       final t = i / steps;
       final x = t * size.width;
-      // Smooth bell-shaped windowing at horizontal edges for organic instrument contours.
-      final envelope = math.pow(math.sin(t * math.pi), 0.85).toDouble();
+      final envelope = _envelope[i];
       final primary = math.sin(t * math.pi * 2 * freq + phaseShift);
       final secondary =
           math.cos(t * math.pi * harmonicFreq - phaseShift) * 0.26;

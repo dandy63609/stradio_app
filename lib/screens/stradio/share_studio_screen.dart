@@ -13,9 +13,8 @@ import '../../evaluation/run_metrics_calculator.dart';
 import '../../l10n/stradio_strings.dart';
 import '../../models/sound_pack.dart';
 import '../../theme/stradio_theme.dart';
-import '../../widgets/share/photo_glass_cards.dart';
+import '../../widgets/share/share_card_view.dart';
 import '../../widgets/share/share_template_models.dart';
-import '../../widgets/share/transparent_sticker_cards.dart';
 
 /// Injectable photo picker signature for testability (returns raw image bytes or null on cancel).
 typedef PhotoBytesPicker = Future<Uint8List?> Function(ImageSource source);
@@ -33,6 +32,7 @@ class ShareStudioScreen extends StatefulWidget {
     super.key,
     required this.metrics,
     required this.soundPack,
+    this.completedAt,
     this.initialMode = ShareExportMode.transparentSticker,
     this.language = AppLanguage.en,
     this.onPickPhoto,
@@ -42,6 +42,9 @@ class ShareStudioScreen extends StatefulWidget {
 
   final RunSummaryMetrics metrics;
   final StradioSoundPack soundPack;
+
+  /// When the run ended; defaults to now.
+  final DateTime? completedAt;
   final ShareExportMode initialMode;
   final AppLanguage language;
   final PhotoBytesPicker? onPickPhoto;
@@ -63,16 +66,21 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
 
   Uint8List? _customPhotoBytes;
   List<Color>? _customGradientColors;
-  Color _activeTintSeed = PhotoBackdropPreset.presets.first.tintSeed;
 
   Offset _cardOffset = Offset.zero;
   double _cardScale = 1.0;
   double _scaleStartValue = 1.0;
 
   bool _busy = false;
-  bool _samplingTint = false;
   String? _statusMessage;
   bool _statusIsError = false;
+
+  late final ShareCardData _data = ShareCardData(
+    metrics: widget.metrics,
+    soundPack: widget.soundPack,
+    completedAt: widget.completedAt ?? DateTime.now(),
+    language: widget.language,
+  );
 
   @override
   void initState() {
@@ -192,20 +200,12 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       setState(() {
         _customPhotoBytes = bytes;
         _customGradientColors = null;
-        _samplingTint = true;
         _statusMessage = null;
         _statusIsError = false;
-      });
-      final sampled = await sampleDominantTintColor(bytes);
-      if (!mounted) return;
-      setState(() {
-        _activeTintSeed = sampled;
-        _samplingTint = false;
       });
     } on PlatformException catch (error) {
       if (!mounted) return;
       setState(() {
-        _samplingTint = false;
         _statusIsError = true;
         _statusMessage =
             'Permission needed for ${source == ImageSource.camera ? "camera" : "gallery"}: ${error.message ?? error.code}';
@@ -213,7 +213,6 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
-        _samplingTint = false;
         _statusIsError = true;
         _statusMessage = 'Could not load photo: $error';
       });
@@ -226,7 +225,6 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       _customPhotoBytes = null;
       _customGradientColors = null;
       _selectedPreset = preset;
-      _activeTintSeed = preset.tintSeed;
       _statusMessage = null;
       _statusIsError = false;
     });
@@ -235,9 +233,11 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   Future<void> _openCustomColorSheet() async {
     final s = StradioStrings.of(widget.language);
     var topColor =
-        _customGradientColors?.first ?? PhotoBackdropPreset.customPaletteColors[4];
+        _customGradientColors?.first ??
+        PhotoBackdropPreset.customPaletteColors[4];
     var bottomColor =
-        _customGradientColors?.last ?? PhotoBackdropPreset.customPaletteColors[2];
+        _customGradientColors?.last ??
+        PhotoBackdropPreset.customPaletteColors[2];
 
     await showModalBottomSheet<void>(
       context: context,
@@ -249,129 +249,125 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(28),
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                child: Container(
-                  key: const Key('custom_color_picker_sheet'),
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF181824).withValues(alpha: 0.90),
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
+              child: Container(
+                key: const Key('custom_color_picker_sheet'),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF181824).withValues(alpha: 0.90),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.28),
-                            borderRadius: BorderRadius.circular(StradioRadii.full),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        s.customGradientTitle,
-                        style: StradioTypography.headingSmall(
-                          fontSize: 18,
-                          color: StradioColors.textOnDark,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      // Live Gradient Preview Bar
-                      Container(
-                        height: 44,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [topColor, bottomColor],
-                          ),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.30),
+                          color: Colors.white.withValues(alpha: 0.28),
+                          borderRadius: BorderRadius.circular(
+                            StradioRadii.full,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        s.topColorLabel,
-                        style: StradioTypography.microCap(
-                          color: Colors.white.withValues(alpha: 0.65),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      s.customGradientTitle,
+                      style: StradioTypography.headingSmall(
+                        fontSize: 18,
+                        color: StradioColors.textOnDark,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    // Live Gradient Preview Bar
+                    Container(
+                      height: 44,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [topColor, bottomColor],
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.30),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      _SwatchRow(
-                        keyPrefix: 'custom_top_color',
-                        selected: topColor,
-                        ringColor: Colors.white,
-                        onSelect: (c) => setSheetState(() => topColor = c),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      s.topColorLabel,
+                      style: StradioTypography.microCap(
+                        color: Colors.white.withValues(alpha: 0.65),
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        s.bottomColorLabel,
-                        style: StradioTypography.microCap(
-                          color: Colors.white.withValues(alpha: 0.65),
+                    ),
+                    const SizedBox(height: 8),
+                    _SwatchRow(
+                      keyPrefix: 'custom_top_color',
+                      selected: topColor,
+                      ringColor: Colors.white,
+                      onSelect: (c) => setSheetState(() => topColor = c),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      s.bottomColorLabel,
+                      style: StradioTypography.microCap(
+                        color: Colors.white.withValues(alpha: 0.65),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _SwatchRow(
+                      keyPrefix: 'custom_bottom_color',
+                      selected: bottomColor,
+                      ringColor: StradioColors.sonicCoral,
+                      onSelect: (c) => setSheetState(() => bottomColor = c),
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      height: 48,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [
+                            StradioColors.sonicCoral,
+                            StradioColors.rhythmViolet,
+                          ],
                         ),
+                        borderRadius: BorderRadius.circular(StradioRadii.full),
                       ),
-                      const SizedBox(height: 8),
-                      _SwatchRow(
-                        keyPrefix: 'custom_bottom_color',
-                        selected: bottomColor,
-                        ringColor: StradioColors.sonicCoral,
-                        onSelect: (c) => setSheetState(() => bottomColor = c),
-                      ),
-                      const SizedBox(height: 18),
-                      Container(
-                        height: 48,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [
-                              StradioColors.sonicCoral,
-                              StradioColors.rhythmViolet,
-                            ],
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const Key('custom_color_apply_button'),
+                          borderRadius: BorderRadius.circular(
+                            StradioRadii.full,
                           ),
-                          borderRadius: BorderRadius.circular(StradioRadii.full),
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            key: const Key('custom_color_apply_button'),
-                            borderRadius: BorderRadius.circular(StradioRadii.full),
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                _customPhotoBytes = null;
-                                _customGradientColors = [topColor, bottomColor];
-                                _activeTintSeed = Color.lerp(
-                                  topColor,
-                                  bottomColor,
-                                  0.5,
-                                )!;
-                                _statusMessage = null;
-                                _statusIsError = false;
-                              });
-                              Navigator.of(sheetContext).pop();
-                            },
-                            child: Center(
-                              child: Text(
-                                s.applyGradientAction,
-                                style: StradioTypography.pillBadge(
-                                  color: StradioColors.textOnDark,
-                                ).copyWith(fontSize: 14),
-                              ),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _customPhotoBytes = null;
+                              _customGradientColors = [topColor, bottomColor];
+                              _statusMessage = null;
+                              _statusIsError = false;
+                            });
+                            Navigator.of(sheetContext).pop();
+                          },
+                          child: Center(
+                            child: Text(
+                              s.applyGradientAction,
+                              style: StradioTypography.pillBadge(
+                                color: StradioColors.textOnDark,
+                              ).copyWith(fontSize: 14),
                             ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -382,6 +378,8 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   }
 
   Future<File> _renderExportPng() async {
+    // Let the editing handles disappear before the picture is taken.
+    await WidgetsBinding.instance.endOfFrame;
     final boundary =
         _captureKey.currentContext?.findRenderObject()
             as RenderRepaintBoundary?;
@@ -542,7 +540,9 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                         Expanded(
                           child: _DarkGlassContainer(
                             highContrast: highContrast,
-                            borderRadius: BorderRadius.circular(StradioRadii.full),
+                            borderRadius: BorderRadius.circular(
+                              StradioRadii.full,
+                            ),
                             padding: const EdgeInsets.all(4),
                             child: Row(
                               children: [
@@ -552,14 +552,17 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                                     label: s.transparentStickerTab,
                                     selected: !isPhotoGlass,
                                     onTap: () => setState(() {
-                                      _mode = ShareExportMode.transparentSticker;
+                                      _mode =
+                                          ShareExportMode.transparentSticker;
                                       _statusMessage = null;
                                     }),
                                   ),
                                 ),
                                 Expanded(
                                   child: _GlassModeTab(
-                                    key: const Key('share_mode_photo_glass_tab'),
+                                    key: const Key(
+                                      'share_mode_photo_glass_tab',
+                                    ),
                                     label: s.photoGlassTab,
                                     selected: isPhotoGlass,
                                     onTap: () => setState(() {
@@ -599,7 +602,11 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (!isPhotoGlass)
-                              for (var i = 0; i < StickerTemplateId.values.length; i++)
+                              for (
+                                var i = 0;
+                                i < StickerTemplateId.values.length;
+                                i++
+                              )
                                 Flexible(
                                   child: _GlassTemplatePill(
                                     key: Key(
@@ -617,7 +624,11 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                                   ),
                                 )
                             else
-                              for (var i = 0; i < PhotoGlassTemplateId.values.length; i++)
+                              for (
+                                var i = 0;
+                                i < PhotoGlassTemplateId.values.length;
+                                i++
+                              )
                                 Flexible(
                                   child: _GlassTemplatePill(
                                     key: Key(
@@ -657,19 +668,19 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_statusMessage != null || _samplingTint) ...[
+                    if (_statusMessage != null) ...[
                       Center(
                         child: _DarkGlassContainer(
                           highContrast: highContrast,
-                          borderRadius: BorderRadius.circular(StradioRadii.full),
+                          borderRadius: BorderRadius.circular(
+                            StradioRadii.full,
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 6,
                           ),
                           child: Text(
-                            _samplingTint
-                                ? s.samplingPaletteHint
-                                : _statusMessage!,
+                            _statusMessage!,
                             key: const Key('share_studio_status_text'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -693,7 +704,9 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.34),
-                          borderRadius: BorderRadius.circular(StradioRadii.full),
+                          borderRadius: BorderRadius.circular(
+                            StradioRadii.full,
+                          ),
                         ),
                         child: Text(
                           _hasTransform
@@ -713,11 +726,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                       _buildBackdropStrip(highContrast: highContrast),
                     ],
                     const SizedBox(height: 12),
-                    _buildBottomActionRow(
-                      s: s,
-                      isPhotoGlass: isPhotoGlass,
-                      highContrast: highContrast,
-                    ),
+                    _buildBottomActionRow(s: s),
                   ],
                 ),
               ),
@@ -728,24 +737,34 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     );
   }
 
+  String _cardKeyName(bool isPhotoGlass) => isPhotoGlass
+      ? switch (_photoTemplate) {
+          PhotoGlassTemplateId.classicWave => 'photo_glass_classic_wave',
+          PhotoGlassTemplateId.orbitalNexus => 'photo_glass_orbital_nexus',
+          PhotoGlassTemplateId.topoShard => 'photo_glass_topo_shard',
+        }
+      : switch (_stickerTemplate) {
+          StickerTemplateId.auraWave => 'sticker_card_aura_wave',
+          StickerTemplateId.sonicDial => 'sticker_card_sonic_dial',
+          StickerTemplateId.minimalStride => 'sticker_card_minimal_stride',
+        };
+
   Widget _buildFullScreenCanvas({
     required bool isPhotoGlass,
     required bool highContrast,
   }) {
     final activeCard = FittedBox(
       fit: BoxFit.scaleDown,
-      child: isPhotoGlass
-          ? PhotoGlassOverlayCard(
-              template: _photoTemplate,
-              metrics: widget.metrics,
-              soundPack: widget.soundPack,
-              tintSeed: _activeTintSeed,
-            )
-          : TransparentStickerCard(
-              template: _stickerTemplate,
-              metrics: widget.metrics,
-              soundPack: widget.soundPack,
-            ),
+      child: ShareCardView(
+        key: Key(_cardKeyName(isPhotoGlass)),
+        scene: isPhotoGlass
+            ? photoGlassScene(_photoTemplate)
+            : stickerScene(_stickerTemplate),
+        data: _data,
+        frosted: !highContrast,
+        reusePicture: !_busy,
+        semanticLabel: _buildShareCaption(),
+      ),
     );
 
     final draggableScalableCard = GestureDetector(
@@ -777,7 +796,20 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                     child: activeCard,
                   ),
                 )
-              : activeCard,
+              : Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    activeCard,
+                    if (!_busy)
+                      for (final corner in const [
+                        Alignment.topLeft,
+                        Alignment.topRight,
+                        Alignment.bottomLeft,
+                        Alignment.bottomRight,
+                      ])
+                        _AnchorRing(corner: corner),
+                  ],
+                ),
         ),
       ),
     );
@@ -791,15 +823,17 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
         children: [
           Positioned.fill(
             key: const Key('share_transparent_checkerboard'),
-            child: CustomPaint(painter: _CheckerboardPainter()),
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _CheckerboardPainter()),
+            ),
           ),
           Center(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                20,
+                isPhotoGlass ? 16 : 0,
                 96,
-                20,
-                isPhotoGlass ? 152 : 112,
+                isPhotoGlass ? 16 : 0,
+                isPhotoGlass ? 152 : 104,
               ),
               child: draggableScalableCard,
             ),
@@ -846,20 +880,20 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.24),
-                    Colors.transparent,
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.36),
+                  colors: const [
+                    Color(0x8F0C0C12),
+                    Color(0x140C0C12),
+                    Color(0x0A0C0C12),
+                    Color(0xB80C0C12),
                   ],
-                  stops: const [0.0, 0.22, 0.72, 1.0],
+                  stops: const [0.0, 0.20, 0.72, 1.0],
                 ),
               ),
             ),
           ),
           Center(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 96, 20, 152),
+              padding: const EdgeInsets.fromLTRB(16, 96, 16, 152),
               child: draggableScalableCard,
             ),
           ),
@@ -987,156 +1021,137 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     );
   }
 
-  Widget _buildBottomActionRow({
-    required StradioStrings s,
-    required bool isPhotoGlass,
-    required bool highContrast,
-  }) {
-    final saveLabel = s.saveLabel;
+  Widget _buildBottomActionRow({required StradioStrings s}) {
+    Widget pill({
+      required Key key,
+      required VoidCallback onTap,
+      required Decoration decoration,
+      required Widget icon,
+      required String label,
+      required FontWeight weight,
+    }) => DecoratedBox(
+      decoration: decoration,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(StradioRadii.full),
+          onTap: _busy ? null : onTap,
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                icon,
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: StradioTypography.headingSmall(
+                      fontSize: 13.5,
+                      color: Colors.white,
+                    ).copyWith(fontWeight: weight, letterSpacing: 0),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
 
     return Row(
       children: [
-        // Left: Smoked Obsidian Glassmorphism "Save" Button
-        ClipRRect(
-          borderRadius: BorderRadius.circular(StradioRadii.full),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(
-              sigmaX: highContrast ? 0 : 14,
-              sigmaY: highContrast ? 0 : 14,
+        Expanded(
+          flex: 100,
+          child: pill(
+            key: const Key('share_save_gallery_button'),
+            onTap: _handleSaveToGallery,
+            decoration: BoxDecoration(
+              color: const Color(0xFF12121A).withValues(alpha: 0.84),
+              borderRadius: BorderRadius.circular(StradioRadii.full),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                key: const Key('share_save_gallery_button'),
-                borderRadius: BorderRadius.circular(StradioRadii.full),
-                onTap: _busy ? null : _handleSaveToGallery,
-                child: Container(
-                  height: 50,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(StradioRadii.full),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        const Color(0xFF2B2B3A).withValues(
-                          alpha: highContrast ? 0.96 : 0.72,
-                        ),
-                        const Color(0xFF191923).withValues(
-                          alpha: highContrast ? 0.98 : 0.84,
-                        ),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.34),
-                      width: 1.25,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.download_rounded,
-                        size: 18,
-                        color: StradioColors.textOnDark,
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          saveLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: StradioTypography.pillBadge(
-                            color: StradioColors.textOnDark,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            icon: const Icon(
+              Icons.file_download_outlined,
+              size: 18,
+              color: Colors.white,
             ),
+            label: s.savePhotoLabel,
+            weight: FontWeight.w600,
           ),
         ),
         const SizedBox(width: 10),
-
-        // Right: Translucent Coral-to-Violet Glassmorphism "Add to Story" Button
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(StradioRadii.full),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(
-                sigmaX: highContrast ? 0 : 14,
-                sigmaY: highContrast ? 0 : 14,
+          flex: 135,
+          child: pill(
+            key: const Key('share_export_png_button'),
+            onTap: _handleShare,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment(-1, -0.2),
+                end: Alignment(1, 0.2),
+                stops: [0, 0.55, 1],
+                colors: [
+                  StradioColors.sonicCoral,
+                  Color(0xFFD97BB4),
+                  StradioColors.rhythmViolet,
+                ],
               ),
-              child: Container(
-                height: 50,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      StradioColors.sonicCoral.withValues(
-                        alpha: highContrast ? 0.96 : 0.78,
-                      ),
-                      StradioColors.rhythmViolet.withValues(
-                        alpha: highContrast ? 0.96 : 0.78,
-                      ),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(StradioRadii.full),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.44),
-                    width: 1.25,
-                  ),
+              borderRadius: BorderRadius.circular(StradioRadii.full),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.38)),
+              boxShadow: [
+                BoxShadow(
+                  color: StradioColors.sonicCoral.withValues(alpha: 0.4),
+                  blurRadius: 22,
+                  spreadRadius: -6,
+                  offset: const Offset(0, 10),
                 ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: const Key('share_export_png_button'),
-                    borderRadius: BorderRadius.circular(StradioRadii.full),
-                    onTap: _busy ? null : _handleShare,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (_busy)
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: StradioColors.textOnDark,
-                              ),
-                            )
-                          else
-                            const Icon(
-                              Icons.send_rounded,
-                              size: 17,
-                              color: StradioColors.textOnDark,
-                            ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              _busy ? s.renderingPng : s.addToStoryAction,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: StradioTypography.pillBadge(
-                                color: StradioColors.textOnDark,
-                              ).copyWith(fontSize: 14),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              ],
             ),
+            icon: _busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.send_rounded, size: 16, color: Colors.white),
+            label: _busy ? s.renderingPng : s.addToStoryAction,
+            weight: FontWeight.w700,
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Corner handle shown while arranging the card; never part of the export.
+class _AnchorRing extends StatelessWidget {
+  const _AnchorRing({required this.corner});
+
+  final Alignment corner;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: corner.x < 0 ? -6 : null,
+      right: corner.x > 0 ? -6 : null,
+      top: corner.y < 0 ? -6 : null,
+      bottom: corner.y > 0 ? -6 : null,
+      child: Container(
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: const Color(0x7312121A),
+          border: Border.all(color: Colors.white, width: 2.5),
+        ),
+      ),
     );
   }
 }
@@ -1156,27 +1171,18 @@ class _DarkGlassContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = const Color(0xFF14141E).withValues(alpha: 0.72);
+    final bg = const Color(0xFF12121A).withValues(alpha: 0.62);
     final inner = Container(
       padding: padding,
       decoration: BoxDecoration(
         color: highContrast ? const Color(0xFF14141E) : bg,
         borderRadius: borderRadius,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.18),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
       ),
       child: child,
     );
 
-    if (highContrast) return inner;
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: inner,
-      ),
-    );
+    return inner;
   }
 }
 
@@ -1208,9 +1214,9 @@ class _DarkGlassCircleButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(StradioRadii.full),
           onTap: onTap,
           child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(icon, size: 19, color: iconColor),
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 17, color: iconColor),
           ),
         ),
       ),
@@ -1382,7 +1388,7 @@ class _CompactTextTile extends StatelessWidget {
       width: 50,
       height: 54,
       decoration: BoxDecoration(
-        color: const Color(0xFF14141E).withValues(alpha: 0.72),
+        color: const Color(0xFF12121A).withValues(alpha: 0.62),
         borderRadius: radius,
         border: Border.all(
           color: selected
@@ -1403,9 +1409,8 @@ class _CompactTextTile extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: StradioTypography.microCap(
-                color: StradioColors.textOnDark,
-              ).copyWith(fontSize: 10),
+              style: StradioTypography.microCap(color: StradioColors.textOnDark)
+                  .copyWith(fontSize: 10),
             ),
           ),
         ],
@@ -1414,15 +1419,7 @@ class _CompactTextTile extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
-      child: highContrast
-          ? tile
-          : ClipRRect(
-              borderRadius: radius,
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                child: tile,
-              ),
-            ),
+      child: highContrast ? tile : ClipRRect(borderRadius: radius, child: tile),
     );
   }
 }
@@ -1504,9 +1501,7 @@ class _GradientIconTile extends StatelessWidget {
             width: selected ? 2.0 : 1.0,
           ),
         ),
-        child: Center(
-          child: Icon(icon, size: 20, color: iconColor),
-        ),
+        child: Center(child: Icon(icon, size: 20, color: iconColor)),
       ),
     );
   }
@@ -1572,25 +1567,25 @@ class _SwatchRow extends StatelessWidget {
 /// Subtle neutral dark checkerboard pattern rendered strictly OUTSIDE `RepaintBoundary`
 /// to preview true PNG alpha transparency on Transparent Sticker & Photo Glass `None`.
 class _CheckerboardPainter extends CustomPainter {
+  static const double _cell = 12;
+
   @override
   void paint(Canvas canvas, Size size) {
-    const cell = 14.0;
-    final lightPaint = Paint()..color = const Color(0xFF282834);
-    final darkPaint = Paint()..color = const Color(0xFF1C1C26);
-
-    canvas.drawRect(Offset.zero & size, darkPaint);
-    final cols = (size.width / cell).ceil();
-    final rows = (size.height / cell).ceil();
-    for (var r = 0; r < rows; r++) {
-      for (var c = 0; c < cols; c++) {
-        if ((r + c).isEven) {
-          canvas.drawRect(
-            Rect.fromLTWH(c * cell, r * cell, cell, cell),
-            lightPaint,
-          );
-        }
+    final light = Path();
+    for (var row = 0; row * _cell < size.height; row++) {
+      for (var col = row % 2; col * _cell < size.width; col += 2) {
+        light.addRect(Rect.fromLTWH(col * _cell, row * _cell, _cell, _cell));
       }
     }
+    canvas
+      ..clipRect(Offset.zero & size)
+      ..drawColor(const Color(0xFF131317), BlendMode.src)
+      ..drawPath(
+        light,
+        Paint()
+          ..color = const Color(0xFF1A1A20)
+          ..isAntiAlias = false,
+      );
   }
 
   @override

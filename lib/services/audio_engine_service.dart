@@ -71,7 +71,9 @@ class SoLoudLoopBackend implements AudioLoopBackend {
       return _source!;
     }
     await _releaseSource(soloud);
-    final loaded = await soloud.loadAsset(assetPath, mode: LoadMode.memory);
+    // Stream long loops from disk. LoadMode.memory unpacks the whole song into
+    // RAM (about 87 MB for both LARI_NGACIR stems) and stalls slower phones.
+    final loaded = await soloud.loadAsset(assetPath, mode: LoadMode.disk);
     _source = loaded;
     _loadedAssetPath = assetPath;
     return loaded;
@@ -412,9 +414,6 @@ class StradioAudioEngine {
   bool _inJoggingZone = false;
   int? _belowExitSinceMs;
   int _stepCounter = 0;
-  double _latestCadenceSpm = 0.0;
-  double _currentPlaybackRate = 1.0;
-  bool _adaptiveTempoScalingEnabled = true;
   double _primaryVolume = 0.0;
   double _secondaryVolume = 0.0;
   int? _dualStemStartedAtMs;
@@ -440,28 +439,8 @@ class StradioAudioEngine {
   bool get inJoggingZone => _inJoggingZone;
   bool get isPreviewing => _isPreviewing;
   double get previewProgress => _previewProgress;
-  double get currentPlaybackRate => _currentPlaybackRate;
-  bool get adaptiveTempoScalingEnabled => _adaptiveTempoScalingEnabled;
   double get primaryVolume => _primaryVolume;
   double get secondaryVolume => _secondaryVolume;
-
-  /// Toggles dynamic BPM playback-rate scaling (`GBA_SAND_HOP`).
-  void setAdaptiveTempoScaling(bool enabled) {
-    if (_adaptiveTempoScalingEnabled == enabled) return;
-    _adaptiveTempoScalingEnabled = enabled;
-    if (_isSessionActive &&
-        !_isPaused &&
-        _activePack.backgroundMode ==
-            BackgroundLayerMode.continuousTempoScaled) {
-      final nextRate = enabled
-          ? _activePack.computePlaybackRate(_latestCadenceSpm)
-          : 1.0;
-      if ((nextRate - _currentPlaybackRate).abs() >= 0.005) {
-        _currentPlaybackRate = nextRate;
-        unawaited(_primaryLoop.setPlaybackRate(nextRate));
-      }
-    }
-  }
 
   /// Preloads step SFX for the active pack (non-blocking, failure-tolerant).
   Future<void> preloadActivePack() async {
@@ -515,16 +494,11 @@ class StradioAudioEngine {
             secondaryVolume: _secondaryVolume,
           );
         }
-      case BackgroundLayerMode.continuousTempoScaled:
+      case BackgroundLayerMode.continuous:
         final asset = _activePack.primaryLoopAsset;
         if (asset != null) {
           _primaryVolume = 0.95;
-          final rate = _activePack.computePlaybackRate(156.0);
-          await _primaryLoop.startLoop(
-            asset,
-            volume: _primaryVolume,
-            playbackRate: rate,
-          );
+          await _primaryLoop.startLoop(asset, volume: _primaryVolume);
         }
     }
 
@@ -616,7 +590,6 @@ class StradioAudioEngine {
     _isSessionActive = true;
     _isPaused = false;
     _belowExitSinceMs = null;
-    _latestCadenceSpm = initialCadenceSpm;
     _inJoggingZone = initialCadenceSpm >= joggingEntrySpm;
     _stepCounter = 0;
 
@@ -672,7 +645,6 @@ class StradioAudioEngine {
     _inJoggingZone = false;
     _belowExitSinceMs = null;
     _dualStemStartedAtMs = null;
-    _currentPlaybackRate = 1.0;
 
     if (fadeDuration > Duration.zero && hadAudibleLoop) {
       if (_primaryVolume > 0.001) {
@@ -759,23 +731,11 @@ class StradioAudioEngine {
     }
   }
 
-  /// Evaluates live cadence (SPM) for jogging-zone hysteresis and dynamic tempo scaling.
+  /// Evaluates live cadence (SPM) for jogging-zone hysteresis.
   /// Call both on step events and periodically (e.g. every 1s) so hysteresis exits
   /// cleanly even if the runner slows to a complete stop.
   void updateCadence(double cadenceSpm) {
-    _latestCadenceSpm = cadenceSpm;
     if (!_isSessionActive || _isPaused) return;
-
-    if (_activePack.backgroundMode == BackgroundLayerMode.continuousTempoScaled) {
-      final nextRate = _adaptiveTempoScalingEnabled
-          ? _activePack.computePlaybackRate(cadenceSpm)
-          : 1.0;
-      if ((nextRate - _currentPlaybackRate).abs() >= 0.005) {
-        _currentPlaybackRate = nextRate;
-        unawaited(_primaryLoop.setPlaybackRate(nextRate));
-      }
-      return;
-    }
 
     if (_activePack.backgroundMode != BackgroundLayerMode.joggingZoneOnly &&
         _activePack.backgroundMode != BackgroundLayerMode.dualStemBarAligned) {
@@ -834,14 +794,12 @@ class StradioAudioEngine {
       case BackgroundLayerMode.silent:
         _primaryVolume = 0.0;
         _secondaryVolume = 0.0;
-        _currentPlaybackRate = 1.0;
 
       case BackgroundLayerMode.joggingZoneOnly:
         final asset = _activePack.primaryLoopAsset;
         if (asset == null) return;
         final target = _inJoggingZone ? 1.0 : 0.0;
         _primaryVolume = target;
-        _currentPlaybackRate = 1.0;
         await _primaryLoop.startLoop(asset, volume: target);
 
       case BackgroundLayerMode.dualStemBarAligned:
@@ -850,7 +808,6 @@ class StradioAudioEngine {
         if (walkAsset == null || jogAsset == null) return;
         _primaryVolume = 1.0;
         _secondaryVolume = _inJoggingZone ? 1.0 : 0.0;
-        _currentPlaybackRate = 1.0;
         _dualStemStartedAtMs = _clockMs();
         await _startDualStems(
           walkAsset: walkAsset,
@@ -859,19 +816,12 @@ class StradioAudioEngine {
           secondaryVolume: _secondaryVolume,
         );
 
-      case BackgroundLayerMode.continuousTempoScaled:
+      case BackgroundLayerMode.continuous:
         final asset = _activePack.primaryLoopAsset;
         if (asset == null) return;
         _primaryVolume = 1.0;
         _secondaryVolume = 0.0;
-        _currentPlaybackRate = _adaptiveTempoScalingEnabled
-            ? _activePack.computePlaybackRate(_latestCadenceSpm)
-            : 1.0;
-        await _primaryLoop.startLoop(
-          asset,
-          volume: 1.0,
-          playbackRate: _currentPlaybackRate,
-        );
+        await _primaryLoop.startLoop(asset, volume: 1.0);
     }
   }
 
@@ -927,7 +877,7 @@ class StradioAudioEngine {
           _fadePrimaryTo(1.0);
           _fadeSecondaryTo(secondaryTarget);
         }
-      case BackgroundLayerMode.continuousTempoScaled:
+      case BackgroundLayerMode.continuous:
         if (immediate) {
           _primaryVolume = 1.0;
           unawaited(_primaryLoop.setVolume(1.0));

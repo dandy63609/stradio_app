@@ -26,6 +26,7 @@ Future<void> main() async {
   final labSettings = StradioPreferencesService.loadLabSettings();
   final postHogService = PostHogTelemetryService(
     apiKey: resolvedApiKey,
+    installId: await StradioPreferencesService.getOrCreateAnalyticsInstallId(),
     enabled: initialProfile.analyticsEnabled,
   );
   unawaited(

@@ -50,6 +50,7 @@ class PostHogTelemetryService {
     String? apiKey,
     String? host,
     PostHogTransport? transport,
+    this.installId,
     this.enabled = true,
   }) : _apiKey =
            apiKey ??
@@ -65,6 +66,10 @@ class PostHogTelemetryService {
   String _apiKey;
   String _host;
   final PostHogTransport _transport;
+
+  /// Random per-install ID sent as `distinct_id`, so separate phones are not
+  /// merged into one PostHog user. Falls back to the caller's ID when null.
+  final String? installId;
   bool enabled;
 
   final List<PostHogEventRecord> _recordedEvents = [];
@@ -113,12 +118,13 @@ class PostHogTelemetryService {
     DateTime? timestamp,
   }) async {
     final ts = (timestamp ?? DateTime.now()).toUtc().toIso8601String();
+    final resolvedId = installId ?? distinctId;
     var delivered = false;
 
     if (isConfigured && enabled) {
       final draft = PostHogEventRecord(
         event: event,
-        distinctId: distinctId,
+        distinctId: resolvedId,
         timestampIso: ts,
         properties: properties,
         delivered: false,
@@ -142,7 +148,7 @@ class PostHogTelemetryService {
 
     final record = PostHogEventRecord(
       event: event,
-      distinctId: distinctId,
+      distinctId: resolvedId,
       timestampIso: ts,
       properties: properties,
       delivered: delivered,
@@ -247,9 +253,13 @@ class PostHogTelemetryService {
     },
   );
 
-  /// Sends the consumer workout summary (`run_completed`) AND all 4 algorithm
-  /// benchmark evaluations (`algorithm_benchmark_evaluated` for A1, A2, B1, B2)
-  /// to power the PostHog Admin Dashboard.
+  /// Sends the workout summary (`run_completed`) to power the PostHog Admin
+  /// Dashboard.
+  ///
+  /// The 4 algorithm benchmark evaluations (`algorithm_benchmark_evaluated` for
+  /// A1, A2, B1, B2) and the fields that depend on them are sent only when the
+  /// recording was replayed. Normal runs keep no raw samples, so scoring them
+  /// against the 100-step protocol would report a false 0% accuracy.
   Future<List<PostHogEventRecord>> captureWorkoutAndBenchmarks({
     required SavedRecording recording,
     required RunSummaryMetrics metrics,
@@ -258,6 +268,7 @@ class PostHogTelemetryService {
   }) async {
     final sent = <PostHogEventRecord>[];
     final config = recording.config;
+    final hasBenchmark = recording.replayVariantDetections.isNotEmpty;
 
     final completedEvent = await capture(
       event: 'run_completed',
@@ -275,7 +286,7 @@ class PostHogTelemetryService {
           metrics.activeDurationSeconds.toStringAsFixed(2),
         ),
         'total_steps': metrics.totalSteps,
-        'ground_truth_steps': config.targetSteps,
+        if (hasBenchmark) 'ground_truth_steps': config.targetSteps,
         'avg_cadence_spm': double.parse(
           metrics.averageCadenceSpm.toStringAsFixed(2),
         ),
@@ -294,10 +305,11 @@ class PostHogTelemetryService {
           health.effectiveRateHz.toStringAsFixed(1),
         ),
         'sample_drops': health.sampleDrops,
-        'live_matches_replay': recording.liveMatchesReplay,
+        if (hasBenchmark) 'live_matches_replay': recording.liveMatchesReplay,
       },
     );
     sent.add(completedEvent);
+    if (!hasBenchmark) return sent;
 
     final evaluations = evaluateRecordingAllFour(recording);
     for (final eval in evaluations) {

@@ -1,6 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -238,57 +236,15 @@ class ShareMetricFormat {
     if (valid.length == count) return valid;
     return [
       for (var i = 0; i < count; i++)
-        valid[((i / math.max(1, count - 1)) * (valid.length - 1)).round()],
+        _valueAt(valid, (i / math.max(1, count - 1)) * (valid.length - 1)),
     ];
   }
-}
 
-/// Blends a sampled photo RGB color gently into Warm Ivory card base so `#191923`
-/// Midnight and `#4A4658` Slate ink always retain >= 4.5:1 WCAG AA contrast.
-Color buildPhotoGlassFill({
-  required Color tintSeed,
-  required bool highContrast,
-  double opacity = 0.84,
-}) {
-  if (highContrast) return StradioColors.surfaceCard;
-  final blended = Color.lerp(StradioColors.surfaceCard, tintSeed, 0.16)!;
-  return blended.withValues(alpha: opacity);
-}
-
-/// Samples an average RGB color from user-selected photo bytes using Dart's built-in
-/// image codec at 24px width (zero extra image decoding package required).
-Future<Color> sampleDominantTintColor(Uint8List bytes) async {
-  try {
-    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 24);
-    final frame = await codec.getNextFrame();
-    final image = frame.image;
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    image.dispose();
-    codec.dispose();
-    if (byteData == null || byteData.lengthInBytes < 4) {
-      return StradioColors.surfaceCard;
-    }
-
-    var rSum = 0;
-    var gSum = 0;
-    var bSum = 0;
-    var pixels = 0;
-    final data = byteData.buffer.asUint8List();
-    for (var i = 0; i + 3 < data.length; i += 4) {
-      if (data[i + 3] < 64) continue;
-      rSum += data[i];
-      gSum += data[i + 1];
-      bSum += data[i + 2];
-      pixels++;
-    }
-    if (pixels == 0) return StradioColors.surfaceCard;
-    return Color.fromARGB(
-      255,
-      (rSum ~/ pixels).clamp(0, 255),
-      (gSum ~/ pixels).clamp(0, 255),
-      (bSum ~/ pixels).clamp(0, 255),
-    );
-  } on Object {
-    return StradioColors.surfaceCard;
+  /// Value at a fractional [position], blended from its two neighbours.
+  static double _valueAt(List<double> values, double position) {
+    final before = position.floor();
+    final after = math.min(before + 1, values.length - 1);
+    return values[before] +
+        (values[after] - values[before]) * (position - before);
   }
 }

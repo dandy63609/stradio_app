@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +18,8 @@ import '../../services/preferences_service.dart';
 import '../../services/recording_repository.dart';
 import '../../services/recording_service.dart';
 import '../../theme/stradio_theme.dart';
+import '../../widgets/glass_action_track.dart';
+import '../../widgets/glass_surface.dart';
 import '../../widgets/sensor_calibration_sheet.dart';
 import '../../widgets/sonic_ribbon_painter.dart';
 import 'post_run_summary_screen.dart';
@@ -41,9 +42,9 @@ Map<AlgorithmVariant, List<DetectionEvent>> _replayAllFourIsolate(
 /// [StradioAudioEngine], Pocket Mode [ForegroundNotificationService], and
 /// crash-recovery session cache behind the Daylight Instrument UI:
 /// - Dual-tone stacked header (`Stride` / `Rhythm`) + sensor calibration button
-/// - 256px Circular Acoustic Dial + central 136px [LiquidGlassLens] (glass 1 of 2)
+/// - 256px Circular Acoustic Dial
 /// - 2 borderless tabular metrics (`Steps`, `Cadence`) directly on Warm Ivory
-/// - Recessed [LiquidGlassLens] bottom dock (glass 2 of 2) with 6-pack hot-swap,
+/// - [GlassSurface] metric bar + [GlassActionTrack] dock with 6-pack hot-swap,
 ///   Midnight pause/resume pill, and `Hold 1.5s to end` progress ring.
 class ActiveRunScreen extends StatefulWidget {
   const ActiveRunScreen({
@@ -110,8 +111,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
   late Map<AlgorithmVariant, StepDetector> _detectors;
   late Map<AlgorithmVariant, List<DetectionEvent>> _liveDetections;
+  late StepDistanceEstimator _distanceEstimator;
   final List<SensorSample> _activeSamples = [];
-  final ListQueue<SensorSample> _recentHealthSamples = ListQueue<SensorSample>();
+  final ListQueue<SensorSample> _recentHealthSamples =
+      ListQueue<SensorSample>();
   SensorSample? _latestSample;
 
   Timer? _elapsedTimer;
@@ -160,6 +163,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     _holdController = AnimationController(
       vsync: this,
       duration: _holdToEndDuration,
+      reverseDuration: const Duration(milliseconds: 280),
     )..addListener(_onHoldTick);
 
     _foregroundService.addActionListener(_handleNotificationAction);
@@ -186,6 +190,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     _liveDetections = {
       for (final variant in AlgorithmVariant.values) variant: [],
     };
+    _distanceEstimator = StepDistanceEstimator(
+      fallbackActivity: _labSettings.activity,
+      heightCm: widget.userHeightCm,
+    );
   }
 
   void _applyCalibrationSensitivity(double sensitivity) {
@@ -213,8 +221,6 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         _streamState != _RunStreamState.running) {
       _ribbonController.stop();
       _continuousWaveController.stop();
-    } else if (!_isTestBinding && !_continuousWaveController.isAnimating) {
-      _continuousWaveController.repeat();
     }
   }
 
@@ -252,10 +258,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: StradioColors.surfaceCard,
-        title: Text(
-          s.recoverRunTitle,
-          style: StradioTypography.headingSmall(),
-        ),
+        title: Text(s.recoverRunTitle, style: StradioTypography.headingSmall()),
         content: Text(
           s.recoverRunBody(
             samplesCount,
@@ -361,8 +364,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       if (!available) {
         setState(() {
           _streamState = _RunStreamState.sensorError;
-          _sensorErrorText =
-              'Motion sensor unavailable. Check permissions or use simulated steps.';
+          _sensorErrorText = 'Motion sensor unavailable. Check permissions or use simulated steps.';
         });
         _syncRibbonAnimation();
         return;
@@ -475,7 +477,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       }
     }
 
-    if (primaryOut?.step != null) {
+    final primaryStep = primaryOut?.step;
+    if (primaryStep != null) {
+      _distanceEstimator.addStep(primaryStep);
       final liveSpm = _currentLiveCadenceSpm();
       unawaited(_audioEngine.onStepDetected(cadenceSpm: liveSpm));
       _triggerStepRefractionPulse();
@@ -503,12 +507,18 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     _stepPulseActive = true;
     if (mounted && !MediaQuery.disableAnimationsOf(context)) {
       _ribbonController.forward(from: 0.0);
+      // The wave only moves while steps arrive, so a standing runner costs no
+      // frames at all.
+      if (!_isTestBinding && !_continuousWaveController.isAnimating) {
+        _continuousWaveController.repeat();
+      }
     }
     _stepPulseTimer?.cancel();
     _stepPulseTimer = Timer(const Duration(milliseconds: 1000), () {
       if (mounted) {
         setState(() {
           _stepPulseActive = false;
+          _continuousWaveController.stop();
           _pulseStartEnergy = 0.0;
         });
       }
@@ -791,7 +801,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       await _store.clearActiveSessionCache();
       savedOk = true;
     } on Object catch (error) {
-      debugPrint('Auto-save on finish failed (will allow retry on summary): $error');
+      debugPrint(
+        'Auto-save on finish failed (will allow retry on summary): $error',
+      );
     }
     unawaited(
       _postHogService.captureWorkoutAndBenchmarks(
@@ -852,9 +864,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                 StradioColors.warmIvory.withValues(alpha: 0.96),
               ],
             ),
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(32),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.95),
               width: 1.2,
@@ -868,117 +878,111 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
             ],
           ),
           child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: StradioColors.borderSubtle,
+                      borderRadius: BorderRadius.circular(StradioRadii.full),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  s.soundPackSheetTitle,
+                  style: StradioTypography.headingSmall(fontSize: 18),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  s.soundPackSheetSubtitle,
+                  style: StradioTypography.body(fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                for (final pack in StradioSoundPack.catalog) ...[
+                  Material(
+                    color: _audioEngine.activePackId == pack.id
+                        ? StradioColors.glowCoralSoft
+                        : StradioColors.warmIvory.withValues(alpha: 0.68),
+                    borderRadius: BorderRadius.circular(StradioRadii.lg),
+                    child: InkWell(
+                      key: Key('sound_pack_option_${pack.code}'),
+                      borderRadius: BorderRadius.circular(StradioRadii.lg),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        unawaited(_audioEngine.switchPack(pack.id));
+                        unawaited(
+                          StradioPreferencesService.saveActiveSoundPackId(
+                            pack.id,
+                          ),
+                        );
+                        setState(() {});
+                        _syncForegroundNotification(
+                          isRunning: _streamState == _RunStreamState.running,
+                        );
+                        Navigator.of(sheetContext).pop();
+                      },
                       child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: StradioColors.borderSubtle,
-                          borderRadius: BorderRadius.circular(StradioRadii.full),
+                        constraints: const BoxConstraints(minHeight: 56),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      s.soundPackSheetTitle,
-                      style: StradioTypography.headingSmall(fontSize: 18),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      s.soundPackSheetSubtitle,
-                      style: StradioTypography.body(fontSize: 13),
-                    ),
-                    const SizedBox(height: 12),
-                    for (final pack in StradioSoundPack.catalog) ...[
-                      Material(
-                        color: _audioEngine.activePackId == pack.id
-                            ? StradioColors.glowCoralSoft.withValues(
-                                alpha: 0.85,
-                              )
-                            : StradioColors.warmIvory.withValues(alpha: 0.68),
-                        borderRadius: BorderRadius.circular(StradioRadii.lg),
-                        child: InkWell(
-                          key: Key('sound_pack_option_${pack.code}'),
+                        decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(StradioRadii.lg),
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            unawaited(_audioEngine.switchPack(pack.id));
-                            unawaited(
-                              StradioPreferencesService.saveActiveSoundPackId(
-                                pack.id,
-                              ),
-                            );
-                            setState(() {});
-                            _syncForegroundNotification(
-                              isRunning:
-                                  _streamState == _RunStreamState.running,
-                            );
-                            Navigator.of(sheetContext).pop();
-                          },
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 56),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                StradioRadii.lg,
-                              ),
-                              border: Border.all(
-                                color: _audioEngine.activePackId == pack.id
-                                    ? StradioColors.midnight
-                                    : Colors.white.withValues(alpha: 0.82),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.headphones_rounded,
-                                  size: 18,
-                                  color: _audioEngine.activePackId == pack.id
-                                      ? StradioColors.textAccentDeep
-                                      : StradioColors.twilightPlum,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${pack.title} · ${pack.categoryLabel}',
-                                        style: StradioTypography.pillBadge(),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        pack.tagline,
-                                        style: StradioTypography.metricLabel(),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (_audioEngine.activePackId == pack.id)
-                                  const Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 18,
-                                    color: StradioColors.midnight,
-                                  ),
-                              ],
-                            ),
+                          border: Border.all(
+                            color: _audioEngine.activePackId == pack.id
+                                ? StradioColors.midnight
+                                : Colors.white.withValues(alpha: 0.82),
                           ),
                         ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.headphones_rounded,
+                              size: 18,
+                              color: _audioEngine.activePackId == pack.id
+                                  ? StradioColors.textAccentDeep
+                                  : StradioColors.twilightPlum,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${pack.title} · ${pack.categoryLabel}',
+                                    style: StradioTypography.pillBadge(),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    pack.tagline,
+                                    style: StradioTypography.metricLabel(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_audioEngine.activePackId == pack.id)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 18,
+                                color: StradioColors.midnight,
+                              ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                    ],
-                  ],
-                ),
-              ),
-            );
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ),
+          ),
+        );
       },
     );
   }
@@ -991,7 +995,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       _RunStreamState.sensorError => SensorPipelineState.unavailable,
     };
     final health = RunMetricsCalculator.analyzeSensorHealth(
-      samples: _isDeveloperMode ? _activeSamples : _recentHealthSamples.toList(),
+      samples: _isDeveloperMode
+          ? _activeSamples
+          : _recentHealthSamples.toList(),
       requestedRateHz: 100.0,
     );
     await SensorCalibrationSheet.show(
@@ -1063,11 +1069,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     final allowDialSimulate = isSensorError || _isDeveloperMode;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
-    final currentDistanceKm = RunMetricsCalculator.estimateDistanceKm(
-      steps: steps,
-      activity: _labSettings.activity,
-      heightCm: widget.userHeightCm,
-    );
+    final currentDistanceKm = _distanceEstimator.distanceKm;
     final speedKmh = RunMetricsCalculator.estimateSpeedKmh(
       distanceKm: currentDistanceKm,
       activeDurationSeconds: _activeDurationSeconds,
@@ -1106,8 +1108,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     };
 
     final liveBadgeLabel = switch (_streamState) {
-      _RunStreamState.running => 'LIVE • ${_formatDuration(_activeDurationSeconds)}',
-      _RunStreamState.paused => '${s.pausedLabel} • ${_formatDuration(_activeDurationSeconds)}',
+      _RunStreamState.running =>
+        'LIVE • ${_formatDuration(_activeDurationSeconds)}',
+      _RunStreamState.paused =>
+        '${s.pausedLabel} • ${_formatDuration(_activeDurationSeconds)}',
       _RunStreamState.connecting => s.calibratingLabel,
       _RunStreamState.sensorError => s.standbyLabel,
     };
@@ -1128,7 +1132,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                     children: [
                       Image.asset(
                         'assets/images/stradio-logo.png',
-                        height: 20,
+                        width: 20,
+                        height: 10,
+                        cacheHeight: 48,
                         fit: BoxFit.contain,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
@@ -1239,7 +1245,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                         Text(
                           hasCadence ? '${liveSpm.round()}' : '--',
                           key: const Key('active_run_cadence_monolith'),
-                          style: StradioTypography.metricHero(fontSize: 68),
+                          style: StradioTypography.metricHero(fontSize: 72)
+                              .copyWith(letterSpacing: -3.6),
                         ),
                         const SizedBox(width: 6),
                         Text(
@@ -1415,9 +1422,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                           borderRadius: BorderRadius.circular(
                             StradioRadii.full,
                           ),
-                          border: Border.all(
-                            color: StradioColors.borderSubtle,
-                          ),
+                          border: Border.all(color: StradioColors.borderSubtle),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1448,59 +1453,45 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                 // 5. Frosted 3-Metric Running Bar (Distance · Pace · Steps)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: ClipRRect(
+                  child: GlassSurface(
                     borderRadius: BorderRadius.circular(24),
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: StradioColors.surfaceCard.withValues(
-                            alpha: 0.82,
-                          ),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.92),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _MonolithMetricItem(
+                            label: s.distanceLabel.toUpperCase(),
+                            value: currentDistanceKm.toStringAsFixed(2),
+                            unit: 'km',
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _MonolithMetricItem(
-                                label: s.distanceLabel.toUpperCase(),
-                                value: currentDistanceKm.toStringAsFixed(2),
-                                unit: 'km',
-                              ),
-                            ),
-                            _MetricDotDivider(),
-                            Expanded(
-                              child: _MonolithMetricItem(
-                                valueKey: const Key('active_run_pace_value'),
-                                label: s.paceLabel.toUpperCase(),
-                                value: paceText,
-                                unit: '/km',
-                              ),
-                            ),
-                            _MetricDotDivider(),
-                            Expanded(
-                              child: _MonolithMetricItem(
-                                valueKey: const Key('active_run_step_count'),
-                                label: s.stepsLabel.toUpperCase(),
-                                value: _formatSteps(steps),
-                              ),
-                            ),
-                          ],
+                        _MetricDotDivider(),
+                        Expanded(
+                          child: _MonolithMetricItem(
+                            valueKey: const Key('active_run_pace_value'),
+                            label: s.paceLabel.toUpperCase(),
+                            value: paceText,
+                            unit: '/km',
+                          ),
                         ),
-                      ),
+                        _MetricDotDivider(),
+                        Expanded(
+                          child: _MonolithMetricItem(
+                            valueKey: const Key('active_run_step_count'),
+                            label: s.stepsLabel.toUpperCase(),
+                            value: _formatSteps(steps),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
 
-                // 6. Single 56dp Deep Midnight Obsidian "Hold to finish (1.5s)" Pill
+                // 6. "Hold to finish (1.5s)" glass track
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
                   child: Semantics(
@@ -1512,168 +1503,20 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                       onPointerDown: (_) => _onHoldStart(),
                       onPointerUp: (_) => _onHoldCancelOrShortTap(),
                       onPointerCancel: (_) => _onHoldCancelOrShortTap(),
-                      child: AnimatedBuilder(
-                        animation: _holdController,
-                        builder: (_, _) {
-                          final progress = _holdController.value;
-                          final label = _isFinishing
-                              ? (isId ? 'Menyimpan...' : 'Finishing...')
-                              : (progress > 0.05
-                                    ? (isId ? 'Tahan...' : 'Finishing...')
-                                    : (_holdHintText ??
-                                          (isId
-                                              ? 'Tahan untuk selesai'
-                                              : 'Hold to finish')));
-                          return Container(
-                            key: const Key('active_run_bottom_dock'),
-                            height: 56,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                StradioRadii.full,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: StradioColors.midnight.withValues(
-                                    alpha: 0.24,
-                                  ),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                StradioRadii.full,
-                              ),
-                              child: BackdropFilter(
-                                filter: ui.ImageFilter.blur(
-                                  sigmaX: 14,
-                                  sigmaY: 14,
-                                ),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      StradioRadii.full,
-                                    ),
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        const Color(0xFF2B2B3A).withValues(
-                                          alpha: 0.84,
-                                        ),
-                                        const Color(0xFF191923).withValues(
-                                          alpha: 0.92,
-                                        ),
-                                      ],
-                                    ),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.26,
-                                      ),
-                                      width: 1.25,
-                                    ),
-                                  ),
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      // Subtle top glass specular catchlight highlight
-                                      Positioned(
-                                        top: 1,
-                                        left: 24,
-                                        right: 24,
-                                        child: IgnorePointer(
-                                          child: Container(
-                                            height: 1.5,
-                                            decoration: BoxDecoration(
-                                              gradient: LinearGradient(
-                                                colors: [
-                                                  Colors.white.withValues(
-                                                    alpha: 0.0,
-                                                  ),
-                                                  Colors.white.withValues(
-                                                    alpha: 0.34,
-                                                  ),
-                                                  Colors.white.withValues(
-                                                    alpha: 0.0,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-
-                                      // Horizontal Sonic Coral Progress Sweep (0% -> 100%)
-                                      Positioned.fill(
-                                        child: FractionallySizedBox(
-                                          alignment: Alignment.centerLeft,
-                                          widthFactor: progress.clamp(0.0, 1.0),
-                                          child: const DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              color: StradioColors.sonicCoral,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Container(
-                                              width: 44,
-                                              height: 44,
-                                              decoration: const BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: StradioColors.surfaceCard,
-                                              ),
-                                              child: const Icon(
-                                                Icons.stop_rounded,
-                                                size: 20,
-                                                color: StradioColors
-                                                    .textAccentDeep,
-                                              ),
-                                            ),
-                                            Expanded(
-                                              child: Text(
-                                                label,
-                                                textAlign: TextAlign.center,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: StradioTypography
-                                                    .buttonLabel(
-                                                      color: StradioColors
-                                                          .textOnDark,
-                                                    ),
-                                              ),
-                                            ),
-                                            SizedBox(
-                                              width: 44,
-                                              child: Text(
-                                                '1.5s',
-                                                textAlign: TextAlign.center,
-                                                style: StradioTypography
-                                                    .metricLabel(
-                                                      color: StradioColors
-                                                          .textOnDark
-                                                          .withValues(
-                                                            alpha: 0.55,
-                                                          ),
-                                                    ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
+                      child: GlassActionTrack(
+                        key: const Key('active_run_bottom_dock'),
+                        progress: _holdController,
+                        icon: Icons.crop_square_rounded,
+                        brightThumb: true,
+                        trailingHint: '1.5s',
+                        labelBuilder: (progress) => _isFinishing
+                            ? (isId ? 'Menyimpan...' : 'Finishing...')
+                            : (progress > 0.05
+                                  ? (isId ? 'Tahan...' : 'Keep holding...')
+                                  : (_holdHintText ??
+                                        (isId
+                                            ? 'Tahan untuk selesai'
+                                            : 'Hold to finish'))),
                       ),
                     ),
                   ),
@@ -1744,9 +1587,8 @@ class _MonolithMetricItem extends StatelessWidget {
       children: [
         Text(
           label,
-          style: StradioTypography.microCap(
-            color: StradioColors.textSecondary,
-          ).copyWith(fontSize: 9.5),
+          style: StradioTypography.microCap(color: StradioColors.textSecondary)
+              .copyWith(fontSize: 9.5),
         ),
         const SizedBox(height: 3),
         FittedBox(
@@ -1759,7 +1601,7 @@ class _MonolithMetricItem extends StatelessWidget {
               Text(
                 value,
                 key: valueKey,
-                style: StradioTypography.headingSmall(fontSize: 19),
+                style: StradioTypography.headingSmall(fontSize: 24),
               ),
               if (unit != null) ...[
                 const SizedBox(width: 2),
@@ -1803,6 +1645,22 @@ class _CompassMonolithDialPainter extends CustomPainter {
   final double orbitAngle;
   final double energy;
 
+  static double _ringRadius = 0;
+  static Path _ring = Path();
+
+  static Path _dashRing(double radius) {
+    if (radius == _ringRadius) return _ring;
+    const dashCount = 48;
+    const sweep = math.pi * 2 / dashCount;
+    final rect = Rect.fromCircle(center: Offset.zero, radius: radius);
+    final ring = Path();
+    for (var i = 0; i < dashCount; i++) {
+      ring.addArc(rect, i * sweep, sweep * 0.45);
+    }
+    _ringRadius = radius;
+    return _ring = ring;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -1835,23 +1693,19 @@ class _CompassMonolithDialPainter extends CustomPainter {
         ..strokeWidth = 1.0,
     );
 
-    // Middle dashed ring rotating slowly
-    const dashCount = 48;
-    final dashPaint = Paint()
-      ..color = StradioColors.midnight.withValues(alpha: 0.09)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    final midRect = Rect.fromCircle(center: center, radius: midR);
-    final sweep = (math.pi * 2) / dashCount;
-    for (var i = 0; i < dashCount; i++) {
-      canvas.drawArc(
-        midRect,
-        orbitAngle + i * sweep,
-        sweep * 0.45,
-        false,
-        dashPaint,
-      );
-    }
+    // Middle dashed ring rotating slowly: one stored path, only turned.
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..rotate(orbitAngle)
+      ..drawPath(
+        _dashRing(midR),
+        Paint()
+          ..color = StradioColors.midnight.withValues(alpha: 0.09)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0,
+      )
+      ..restore();
 
     // Inner frosted white rim
     canvas.drawCircle(
@@ -1886,11 +1740,7 @@ class _CompassMonolithDialPainter extends CustomPainter {
           alpha: 0.22 + energy * 0.28,
         ),
     );
-    canvas.drawCircle(
-      center,
-      dotR,
-      Paint()..color = StradioColors.sonicCoral,
-    );
+    canvas.drawCircle(center, dotR, Paint()..color = StradioColors.sonicCoral);
   }
 
   @override

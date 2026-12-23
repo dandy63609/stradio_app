@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +7,7 @@ import '../l10n/stradio_strings.dart';
 import '../models/sound_pack.dart';
 import '../services/preferences_service.dart';
 import '../theme/stradio_theme.dart';
+import 'glass_surface.dart';
 
 /// Glassmorphism `Run & Rhythm Target` modal sheet opened from Pre-Run Ignition (Foto 3).
 ///
@@ -23,8 +23,6 @@ class TargetCalibrationSheet extends StatefulWidget {
     required this.initialDistanceKm,
     required this.activePack,
     required this.onApply,
-    this.initialAdaptiveTempoScaling = true,
-    this.onAdaptiveTempoScalingChanged,
     this.language = AppLanguage.en,
   });
 
@@ -32,8 +30,6 @@ class TargetCalibrationSheet extends StatefulWidget {
   final double initialDistanceKm;
   final StradioSoundPack activePack;
   final void Function(int paceSecondsPerKm, double distanceKm) onApply;
-  final bool initialAdaptiveTempoScaling;
-  final void Function(bool enabled)? onAdaptiveTempoScalingChanged;
   final AppLanguage language;
 
   static Future<void> show(
@@ -42,22 +38,19 @@ class TargetCalibrationSheet extends StatefulWidget {
     required double initialDistanceKm,
     required StradioSoundPack activePack,
     required void Function(int paceSecondsPerKm, double distanceKm) onApply,
-    bool initialAdaptiveTempoScaling = true,
-    void Function(bool enabled)? onAdaptiveTempoScalingChanged,
     AppLanguage language = AppLanguage.en,
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: StradioColors.midnight.withValues(alpha: 0.30),
       constraints: const BoxConstraints(maxWidth: double.infinity),
       builder: (_) => TargetCalibrationSheet(
         initialPaceSecondsPerKm: initialPaceSecondsPerKm,
         initialDistanceKm: initialDistanceKm,
         activePack: activePack,
         onApply: onApply,
-        initialAdaptiveTempoScaling: initialAdaptiveTempoScaling,
-        onAdaptiveTempoScalingChanged: onAdaptiveTempoScalingChanged,
         language: language,
       ),
     );
@@ -72,7 +65,6 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
 
   late int _paceSec;
   late double _distanceKm;
-  late bool _adaptiveTempoScaling;
   late bool _isCustomDistance;
 
   @override
@@ -80,7 +72,6 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
     super.initState();
     _paceSec = widget.initialPaceSecondsPerKm.clamp(210, 900);
     _distanceKm = widget.initialDistanceKm.clamp(1.0, 21.1);
-    _adaptiveTempoScaling = widget.initialAdaptiveTempoScaling;
     _isCustomDistance = !_presetDistances.any(
       (d) => (d - _distanceKm).abs() < 0.05,
     );
@@ -91,8 +82,6 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
     setState(() {
       _paceSec = StradioPreferencesService.defaultTargetPaceSecondsPerKm;
       _distanceKm = StradioPreferencesService.defaultTargetDistanceKm;
-      _adaptiveTempoScaling =
-          StradioPreferencesService.defaultAdaptiveTempoScaling;
       _isCustomDistance = false;
     });
   }
@@ -101,10 +90,6 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
     HapticFeedback.mediumImpact();
     unawaited(StradioPreferencesService.saveTargetPaceSecondsPerKm(_paceSec));
     unawaited(StradioPreferencesService.saveTargetDistanceKm(_distanceKm));
-    unawaited(
-      StradioPreferencesService.saveAdaptiveTempoScaling(_adaptiveTempoScaling),
-    );
-    widget.onAdaptiveTempoScalingChanged?.call(_adaptiveTempoScaling);
     widget.onApply(_paceSec, _distanceKm);
     Navigator.of(context).pop();
   }
@@ -116,36 +101,21 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
     final syncPct = widget.activePack.computeSyncIntegrity(
       targetPaceSecondsPerKm: _paceSec,
     );
-    final estCadence = StradioSoundPack.estimateCadenceFromPace(_paceSec).round();
+    final estCadence = StradioSoundPack.estimateCadenceFromPace(_paceSec)
+        .round();
     final optimalPace = widget.activePack.optimalPaceSecondsPerKm;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-        child: Container(
-          key: const Key('target_calibration_sheet'),
-          width: double.infinity,
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomPadding),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.white.withValues(alpha: 0.58),
-                StradioColors.warmIvory.withValues(alpha: 0.46),
-              ],
-            ),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.85),
-              width: 1.25,
-            ),
-          ),
-          child: RepaintBoundary(
-            child: SingleChildScrollView(
-              child: Column(
+    return Padding(
+      padding: EdgeInsets.fromLTRB(14, 0, 14, 16 + bottomPadding),
+      child: GlassSurface(
+        backdrop: GlassBackdrop.runnerPhoto,
+        key: const Key('target_calibration_sheet'),
+        borderRadius: BorderRadius.circular(34),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: RepaintBoundary(
+          child: SingleChildScrollView(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -179,7 +149,7 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                                     ? 'Target Lari & Ritme'
                                     : 'Run & Rhythm Target',
                                 style: StradioTypography.headingSmall(
-                                  fontSize: 18,
+                                  fontSize: 16.5,
                                 ),
                               ),
                               Container(
@@ -216,6 +186,11 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                       key: const Key('target_calibration_close_button'),
                       onPressed: () => Navigator.of(context).pop(),
                       tooltip: s.closeLabel,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 40,
+                        height: 40,
+                      ),
+                      padding: EdgeInsets.zero,
                       icon: const Icon(Icons.close_rounded, size: 20),
                     ),
                   ],
@@ -501,59 +476,6 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-
-                // Card 4: Adaptive Tempo Scaling toggle
-                _TargetGlassPod(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: StradioColors.glowCoralSoft,
-                        ),
-                        child: const Icon(
-                          Icons.tune_rounded,
-                          size: 18,
-                          color: StradioColors.textAccentDeep,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isId
-                                  ? 'Skala Tempo Adaptif'
-                                  : 'Adaptive Tempo Scaling',
-                              style: StradioTypography.pillBadge(),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isId
-                                  ? 'Penyesuaian BPM dinamis mengikuti perubahan pace'
-                                  : 'Dynamic BPM micro-pitching to match pace shifts',
-                              style: StradioTypography.metricLabel(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Switch(
-                        key: const Key('target_adaptive_tempo_switch'),
-                        value: _adaptiveTempoScaling,
-                        activeThumbColor: Colors.white,
-                        activeTrackColor: StradioColors.sonicCoral,
-                        onChanged: (value) {
-                          HapticFeedback.selectionClick();
-                          setState(() => _adaptiveTempoScaling = value);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 16),
 
                 // Bottom Action Row: "Set Run Target" + "Reset"
@@ -605,9 +527,8 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 }
 
 class _DistancePresetChip extends StatelessWidget {
@@ -669,13 +590,9 @@ class _TargetGlassPod extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GlassSurface.inset(
+      borderRadius: BorderRadius.circular(22),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.56),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.82)),
-      ),
       child: child,
     );
   }
