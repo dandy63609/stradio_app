@@ -243,7 +243,9 @@ Depth is achieved through **Daylight Tonal Layering + Optical Liquid Glass Refra
 2. **Layer 1 (Recessed Instrument Well & Sonic Underlay):** Flat `{colors.surface-recessed}` (`#EAE4DC`) and the animated Sonic Coral / Twilight Plum waveform curves.
 3. **Layer 2 (Optical Glassmorphism Layer, 1 to 2 Elements Max per Screen):**
    - Rendered natively in Flutter via `BackdropFilter(ImageFilter.blur(sigmaX: 16, sigmaY: 16))` paired with a 4-stop directional translucent `LinearGradient`, crisp `1.25px` specular white catchlight rim (`rgba(255, 255, 255, 0.62)`), and subtle diagonal corner sheen.
-   - `shaders/liquid_glass.frag` (`LiquidGlassLens`) is kept in the repository solely as an archived GPU experiment and is not instantiated on production screens.
+   - **Update (performance):** `GlassSurface` no longer uses `BackdropFilter`. It draws a pre-blurred photo once and reuses it. Live blur remains only inside the exported Photo Glass share cards. Do not add `BackdropFilter` to any other screen.
+   - **Update (share cards):** the six cards and the Cadence Summary are painted from measurements of the HTML preview (`share_card_scenes.dart`, `cadence_summary_scene.dart`). The preview is the source of truth.
+   - `shaders/liquid_glass.frag` is an archived experiment and is no longer bundled.
    - **Accessibility Fallback:** Under `prefers-reduced-transparency: reduce` (or high-contrast toggle), optical glass disables blur/translucency and renders as solid `{colors.surface-card}` (`#FAF7F2`) with a `1px` `{colors.border-subtle}` (`#DFD9CE`) border.
 4. **Layer 3 (Midnight Anchor Pill):** Solid `{colors.midnight}` (`#191923`) pill dock at the bottom of the viewport, creating crisp figure-ground separation.
 

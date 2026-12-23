@@ -88,8 +88,7 @@ By detecting footsteps in real-time ($<30\ \text{ms}$) using raw smartphone acce
     - Layer 2 (`lari_ngacir_layer2_jog`): Runs silently at volume 0.0 during walking (< 130 SPM). When cadence reaches >= 130 SPM, Layer 2 fades in over 800 ms, triggered on the downbeat of the next bar line (max 1.71 s alignment delay).
     - Hysteresis Lockout: Layer 2 fades out over 800 ms only after cadence remains < 120 SPM for 3 consecutive seconds.
     - Step SFX: Inactive (0 dB). The dual-stem musical arrangement handles all acoustic energy.
-  - *GBA_SAND_HOP:* Layer 1 (`hoenn_island_loop.mp4` at 132.5 BPM) plays continuously from session start, with dynamic playback rate scaling:
-    $$\text{playbackRate} = \text{clamp}\left(\frac{\text{SPM}}{132.5}, 0.90, 1.18\right)$$
+  - *GBA_SAND_HOP:* Layer 1 (`hoenn_island_loop.mp4` at 132.5 BPM) plays continuously from session start at its original tempo; it does not follow cadence.
     Layer 2 triggers round-robin crunchy sand footsteps (`gba_sand_01..03.mp3`).
   - *SQUID:* Layer 1 is silent across all paces. Layer 2 triggers deterministic alternating left/right hollow suction clunks (`squid_1.MP3` on odd steps, `squid_2.MP3` on even steps).
   - *SPONGE:* Layer 1 is silent across all paces. Layer 2 triggers deterministic alternating left/right wet cartoon squelches (`sponge_1.mp3` on odd steps, `sponge_2.mp3` on even steps).
@@ -99,7 +98,7 @@ By detecting footsteps in real-time ($<30\ \text{ms}$) using raw smartphone acce
 - **FR-4.1 (Catalog Lineup):** The app must ship with six curated sound packs selectable from a carousel or bottom sheet:
   1. `BREAKBEAT FVNKY` (Artist: DDHANNi): Indonesian Koplo / Breakbeat energy, step kick + pace-activated background loop.
   2. `LARI NGACIR` (Artist: DDHANNi): Dual-stem synchronized electronic progression, bar-aligned jog drums layer, music-only flow.
-  3. `GBA_SAND_HOP` (16-Bit Nostalgia): Route 104 coastal adventure, tempo-synced background music + crunchy sand step SFX.
+  3. `GBA_SAND_HOP` (16-Bit Nostalgia): Route 104 coastal adventure, steady background music + crunchy sand step SFX.
   4. `SQUID` (Classic Squidward Stride): Alternating hollow wooden suction clunks, pure step SFX for comedic recovery jogs.
   5. `SPONGE` (Classic SpongeBob Stride): Alternating wet cartoon squelches, pure step SFX for viral social sharing.
   6. `RUBBER_BOUNCY` (Springy Rubber Footstep): Buoyant elastic bounce with bipedal micro-pitch alternation, pure step SFX.
