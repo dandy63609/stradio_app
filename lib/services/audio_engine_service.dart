@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
 import '../models/sound_pack.dart';
+import 'audio_focus_service.dart';
 
 /// Clock function returning monotonic-ish epoch milliseconds (injectable for tests).
 typedef AudioClock = int Function();
@@ -263,15 +264,17 @@ class SoLoudLoopBackend implements AudioLoopBackend {
 class SoLoudSfxBackend implements StepSfxBackend {
   SoLoudSfxBackend();
 
-  final Map<String, AudioSource> _sources = {};
+  final Map<String, Future<AudioSource>> _sources = {};
 
-  Future<AudioSource> _ensureLoaded(SoLoud soloud, String assetPath) async {
-    final existing = _sources[assetPath];
-    if (existing != null) return existing;
-    final loaded = await soloud.loadAsset(assetPath, mode: LoadMode.memory);
-    _sources[assetPath] = loaded;
-    return loaded;
-  }
+  /// Loads each asset once, even when two callers ask at the same time.
+  Future<AudioSource> _ensureLoaded(SoLoud soloud, String assetPath) =>
+      _sources[assetPath] ??= soloud
+          .loadAsset(assetPath, mode: LoadMode.memory)
+          .onError((Object error, StackTrace stackTrace) {
+            // Forget the failure so the next step can try again.
+            _sources.remove(assetPath);
+            Error.throwWithStackTrace(error, stackTrace);
+          });
 
   @override
   Future<void> preload(List<String> assetPaths) async {
@@ -312,7 +315,7 @@ class SoLoudSfxBackend implements StepSfxBackend {
     if (!SoLoud.instance.isInitialized) return;
     for (final source in allSources) {
       try {
-        await SoLoud.instance.disposeSource(source);
+        await SoLoud.instance.disposeSource(await source);
       } on Object catch (error) {
         debugPrint('SoLoudSfxBackend.dispose error: $error');
       }
@@ -374,6 +377,7 @@ class StradioAudioEngine {
     AudioLoopBackend? primaryLoopBackend,
     AudioLoopBackend? secondaryLoopBackend,
     StepSfxBackend? sfxBackend,
+    AudioFocusBackend? focusBackend,
     SoundPackId initialPack = SoundPackId.breakbeatFvnky,
     AudioClock? clockMs,
     this.fadeDuration = const Duration(milliseconds: 800),
@@ -381,8 +385,15 @@ class StradioAudioEngine {
   }) : _primaryLoop = primaryLoopBackend ?? SoLoudLoopBackend(),
        _secondaryLoop = secondaryLoopBackend ?? SoLoudLoopBackend(),
        _sfx = sfxBackend ?? SoLoudSfxBackend(),
+       _focus =
+           focusBackend ??
+           (primaryLoopBackend == null
+               ? PlatformAudioFocus()
+               : NoopAudioFocus()),
        _activePack = StradioSoundPack.byId(initialPack),
-       _clockMs = clockMs ?? (() => DateTime.now().millisecondsSinceEpoch);
+       _clockMs = clockMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
+    _focus.setListener(_onFocusEvent);
+  }
 
   /// Safe test/headless constructor that performs no platform-channel/FFI calls.
   factory StradioAudioEngine.noop({
@@ -404,6 +415,7 @@ class StradioAudioEngine {
   final AudioLoopBackend _primaryLoop;
   final AudioLoopBackend _secondaryLoop;
   final StepSfxBackend _sfx;
+  final AudioFocusBackend _focus;
   final AudioClock _clockMs;
   final Duration fadeDuration;
   final Duration fadeStepInterval;
@@ -419,6 +431,22 @@ class StradioAudioEngine {
   int? _dualStemStartedAtMs;
   int _lifecycleToken = 0;
 
+  /// Each start, stop or pack change raises these. Work that was still loading
+  /// compares its own number afterwards and gives up if it is outdated.
+  int _sessionToken = 0;
+  int _previewToken = 0;
+  int _switchToken = 0;
+
+  bool _primaryLoaded = false;
+  bool _secondaryLoaded = false;
+
+  /// Loop commands run one after another. Loading a song takes a moment, and a
+  /// stop sent meanwhile would otherwise find nothing to stop yet.
+  Future<void> _loopQueue = Future<void>.value();
+  int _loopQueueLength = 0;
+
+  bool _resumeMusicOnGain = false;
+
   Timer? _barAlignTimer;
   Timer? _lifecycleFadeTimer;
   Timer? _previewProgressTimer;
@@ -432,6 +460,15 @@ class StradioAudioEngine {
     0.0,
   );
 
+  /// True while a call, another app or unplugged earphones keep the music off
+  /// during a run. The run itself goes on.
+  final ValueNotifier<bool> musicInterruptedNotifier = ValueNotifier<bool>(
+    false,
+  );
+
+  bool get isMusicInterrupted => musicInterruptedNotifier.value;
+  bool get _isSilenced => _isPaused || isMusicInterrupted;
+
   StradioSoundPack get activePack => _activePack;
   SoundPackId get activePackId => _activePack.id;
   bool get isSessionActive => _isSessionActive;
@@ -441,6 +478,80 @@ class StradioAudioEngine {
   double get previewProgress => _previewProgress;
   double get primaryVolume => _primaryVolume;
   double get secondaryVolume => _secondaryVolume;
+
+  Future<void> _enqueueLoop(Future<void> Function() command) {
+    final running = _loopQueueLength == 0
+        ? command()
+        : _loopQueue.then((_) => command());
+    _loopQueueLength++;
+    return _loopQueue = running
+        .onError((Object error, _) => debugPrint('Audio loop error: $error'))
+        .whenComplete(() => _loopQueueLength--);
+  }
+
+  Future<void> _stopLoops() => _enqueueLoop(() async {
+    _primaryLoaded = false;
+    _secondaryLoaded = false;
+    await _primaryLoop.stop();
+    await _secondaryLoop.stop();
+  });
+
+  Future<void> _pauseLoops() => _enqueueLoop(() async {
+    await _primaryLoop.pause();
+    await _secondaryLoop.pause();
+  });
+
+  Future<void> _resumeLoops() => _enqueueLoop(() async {
+    await _primaryLoop.resume();
+    await _secondaryLoop.resume();
+  });
+
+  // --- Calls, other apps and earphones ---
+
+  void _onFocusEvent(AudioFocusEvent event) {
+    if (event == AudioFocusEvent.gained) {
+      if (isMusicInterrupted && _resumeMusicOnGain) _endInterruption();
+      return;
+    }
+    if (_isPreviewing) unawaited(stopPreview());
+    if (!_isSessionActive) return;
+    // After a call the music returns by itself. After unplugging earphones it
+    // must not, or it would blast from the speaker.
+    _interruptMusic(resumeOnGain: event == AudioFocusEvent.lostBriefly);
+  }
+
+  void _interruptMusic({required bool resumeOnGain}) {
+    _resumeMusicOnGain =
+        resumeOnGain && (!isMusicInterrupted || _resumeMusicOnGain);
+    if (isMusicInterrupted) return;
+    musicInterruptedNotifier.value = true;
+    unawaited(_pauseLoops());
+  }
+
+  void _endInterruption() {
+    _resumeMusicOnGain = false;
+    musicInterruptedNotifier.value = false;
+    if (!_isSessionActive || _isPaused) return;
+    unawaited(_resumeLoops());
+    _applyCurrentZoneVolumes(immediate: false);
+  }
+
+  /// Turns the music back on after an interruption, on the runner's request.
+  Future<void> resumeMusic() async {
+    if (!isMusicInterrupted) return;
+    unawaited(_focus.request());
+    _endInterruption();
+  }
+
+  /// Packs without music only add footsteps, so they may play along with the
+  /// runner's own music app.
+  Future<void> _claimFocus() async {
+    if (_activePack.backgroundMode == BackgroundLayerMode.silent) return;
+    final result = await _focus.request();
+    if (result == AudioFocusResult.delayed && _isSessionActive) {
+      _interruptMusic(resumeOnGain: true);
+    }
+  }
 
   /// Preloads step SFX for the active pack (non-blocking, failure-tolerant).
   Future<void> preloadActivePack() async {
@@ -454,7 +565,9 @@ class StradioAudioEngine {
     Duration duration = const Duration(seconds: 10),
   }) async {
     if (_isSessionActive) return;
-    await stopPreview();
+    final previousStopped = stopPreview();
+    final token = ++_previewToken;
+    bool outdated() => token != _previewToken || _isSessionActive;
     _lifecycleToken++;
     _cancelTimers();
 
@@ -468,49 +581,37 @@ class StradioAudioEngine {
     isPreviewingNotifier.value = true;
     previewProgressNotifier.value = 0.0;
 
+    await previousStopped;
+    if (outdated()) return;
     await _sfx.preload(_activePack.stepSfxAssets);
+    if (outdated()) return;
+    if (_activePack.backgroundMode != BackgroundLayerMode.silent) {
+      await _focus.request(brief: true);
+      if (outdated()) return;
+    }
 
     // Audition Layer 1 at active jogging intensity so user hears the pack's full vibe.
-    switch (_activePack.backgroundMode) {
-      case BackgroundLayerMode.silent:
-        _primaryVolume = 0.0;
-        _secondaryVolume = 0.0;
-      case BackgroundLayerMode.joggingZoneOnly:
-        final asset = _activePack.primaryLoopAsset;
-        if (asset != null) {
-          _primaryVolume = 0.90;
-          await _primaryLoop.startLoop(asset, volume: _primaryVolume);
-        }
-      case BackgroundLayerMode.dualStemBarAligned:
-        final walkAsset = _activePack.primaryLoopAsset;
-        final jogAsset = _activePack.secondaryLoopAsset;
-        if (walkAsset != null && jogAsset != null) {
-          _primaryVolume = 0.95;
-          _secondaryVolume = 0.85;
-          await _startDualStems(
-            walkAsset: walkAsset,
-            jogAsset: jogAsset,
-            primaryVolume: _primaryVolume,
-            secondaryVolume: _secondaryVolume,
-          );
-        }
-      case BackgroundLayerMode.continuous:
-        final asset = _activePack.primaryLoopAsset;
-        if (asset != null) {
-          _primaryVolume = 0.95;
-          await _primaryLoop.startLoop(asset, volume: _primaryVolume);
-        }
-    }
+    await _enqueueLoop(() async {
+      if (outdated()) return;
+      switch (_activePack.backgroundMode) {
+        case BackgroundLayerMode.silent:
+          await _playLoops();
+        case BackgroundLayerMode.joggingZoneOnly:
+          await _playLoops(primaryVolume: 0.90);
+        case BackgroundLayerMode.dualStemBarAligned:
+          await _playLoops(primaryVolume: 0.95, secondaryVolume: 0.85);
+        case BackgroundLayerMode.continuous:
+          await _playLoops(primaryVolume: 0.95);
+      }
+    });
+    if (outdated()) return;
 
     // Trigger an immediate first footstrike SFX, then repeat every 375ms (~160 SPM).
     unawaited(_triggerPreviewStepSfx());
-    _previewStepTimer = Timer.periodic(
-      const Duration(milliseconds: 375),
-      (_) {
-        if (!_isPreviewing || _isSessionActive) return;
-        unawaited(_triggerPreviewStepSfx());
-      },
-    );
+    _previewStepTimer = Timer.periodic(const Duration(milliseconds: 375), (_) {
+      if (!_isPreviewing || _isSessionActive) return;
+      unawaited(_triggerPreviewStepSfx());
+    });
 
     final totalMs = duration.inMilliseconds.clamp(500, 60000);
     const tickMs = 50;
@@ -542,6 +643,7 @@ class StradioAudioEngine {
     _previewStepTimer = null;
     if (!_isPreviewing) return;
 
+    _previewToken++;
     _isPreviewing = false;
     _previewProgress = 0.0;
     isPreviewingNotifier.value = false;
@@ -550,8 +652,8 @@ class StradioAudioEngine {
     if (!_isSessionActive) {
       _primaryVolume = 0.0;
       _secondaryVolume = 0.0;
-      await _primaryLoop.stop();
-      await _secondaryLoop.stop();
+      await _stopLoops();
+      if (!_isSessionActive && !_isPreviewing) await _focus.abandon();
     }
   }
 
@@ -584,17 +686,24 @@ class StradioAudioEngine {
 
   /// Starts audio layers for a new running session.
   Future<void> startSession({double initialCadenceSpm = 0.0}) async {
-    await stopPreview();
+    final previewStopped = stopPreview();
+    final token = ++_sessionToken;
     _lifecycleToken++;
     _cancelTimers();
     _isSessionActive = true;
     _isPaused = false;
+    _resumeMusicOnGain = false;
+    musicInterruptedNotifier.value = false;
     _belowExitSinceMs = null;
     _inJoggingZone = initialCadenceSpm >= joggingEntrySpm;
     _stepCounter = 0;
 
+    await previewStopped;
     await _sfx.preload(_activePack.stepSfxAssets);
-    await _startLayersForActivePack();
+    if (token != _sessionToken) return;
+    await _claimFocus();
+    if (token != _sessionToken) return;
+    await _startLayersForActivePack(token);
   }
 
   /// Pauses active Layer 1 loops with an 800 ms smooth fadeout (`OQ-3`) and
@@ -615,12 +724,10 @@ class StradioAudioEngine {
       }
       _lifecycleFadeTimer = Timer(fadeDuration, () {
         if (_lifecycleToken != token || !_isPaused) return;
-        unawaited(_primaryLoop.pause());
-        unawaited(_secondaryLoop.pause());
+        unawaited(_pauseLoops());
       });
     } else {
-      await _primaryLoop.pause();
-      await _secondaryLoop.pause();
+      await _pauseLoops();
     }
   }
 
@@ -628,10 +735,15 @@ class StradioAudioEngine {
   Future<void> resumeSession() async {
     if (!_isSessionActive || !_isPaused) return;
     _isPaused = false;
+    if (isMusicInterrupted) {
+      _resumeMusicOnGain = false;
+      musicInterruptedNotifier.value = false;
+      unawaited(_focus.request());
+    }
     _lifecycleToken++;
     _cancelTimers();
-    await _primaryLoop.resume();
-    await _secondaryLoop.resume();
+    await _resumeLoops();
+    if (_isSilenced || !_isSessionActive) return;
     _applyCurrentZoneVolumes(immediate: false);
   }
 
@@ -639,9 +751,12 @@ class StradioAudioEngine {
   Future<void> stopSession() async {
     final hadAudibleLoop = _primaryVolume > 0.001 || _secondaryVolume > 0.001;
     final token = ++_lifecycleToken;
+    _sessionToken++;
     _cancelTimers();
     _isSessionActive = false;
     _isPaused = false;
+    _resumeMusicOnGain = false;
+    musicInterruptedNotifier.value = false;
     _inJoggingZone = false;
     _belowExitSinceMs = null;
     _dualStemStartedAtMs = null;
@@ -657,14 +772,14 @@ class StradioAudioEngine {
         if (_lifecycleToken != token || _isSessionActive || _isPreviewing) {
           return;
         }
-        unawaited(_primaryLoop.stop());
-        unawaited(_secondaryLoop.stop());
+        unawaited(_stopLoops());
+        unawaited(_focus.abandon());
       });
     } else {
       _primaryVolume = 0.0;
       _secondaryVolume = 0.0;
-      await _primaryLoop.stop();
-      await _secondaryLoop.stop();
+      await _stopLoops();
+      if (!_isSessionActive && !_isPreviewing) await _focus.abandon();
     }
   }
 
@@ -672,33 +787,31 @@ class StradioAudioEngine {
   /// (`docs/PRD-MVP.md` FR-4.2: does not reset steps, timers, or foreground service).
   Future<void> switchPack(SoundPackId packId) async {
     if (_activePack.id == packId) return;
-    final wasPreviewing = _isPreviewing;
-    if (wasPreviewing) {
-      await stopPreview();
-    }
+    final previewStopped = stopPreview();
+    final request = ++_switchToken;
     _activePack = StradioSoundPack.byId(packId);
+    await previewStopped;
     await _sfx.preload(_activePack.stepSfxAssets);
 
-    if (!_isSessionActive) return;
+    // A newer pack choice or the end of the run makes this one outdated.
+    if (request != _switchToken || !_isSessionActive) return;
 
+    final token = ++_sessionToken;
     _lifecycleToken++;
     _cancelTimers();
-    await _primaryLoop.stop();
-    await _secondaryLoop.stop();
     _dualStemStartedAtMs = null;
     _primaryVolume = 0.0;
     _secondaryVolume = 0.0;
-
-    await _startLayersForActivePack();
-    if (_isPaused) {
-      await _primaryLoop.pause();
-      await _secondaryLoop.pause();
-    }
+    await _stopLoops();
+    if (token != _sessionToken) return;
+    if (!_isSilenced) await _claimFocus();
+    if (token != _sessionToken) return;
+    await _startLayersForActivePack(token);
   }
 
   /// Called on every confirmed footstrike from `StepDetector` (A1).
   Future<void> onStepDetected({required double cadenceSpm}) async {
-    if (!_isSessionActive || _isPaused) return;
+    if (!_isSessionActive || _isSilenced) return;
 
     _stepCounter++;
     updateCadence(cadenceSpm);
@@ -735,7 +848,7 @@ class StradioAudioEngine {
   /// Call both on step events and periodically (e.g. every 1s) so hysteresis exits
   /// cleanly even if the runner slows to a complete stop.
   void updateCadence(double cadenceSpm) {
-    if (!_isSessionActive || _isPaused) return;
+    if (!_isSessionActive || _isSilenced) return;
 
     if (_activePack.backgroundMode != BackgroundLayerMode.joggingZoneOnly &&
         _activePack.backgroundMode != BackgroundLayerMode.dualStemBarAligned) {
@@ -789,41 +902,57 @@ class StradioAudioEngine {
     ]);
   }
 
-  Future<void> _startLayersForActivePack() async {
-    switch (_activePack.backgroundMode) {
-      case BackgroundLayerMode.silent:
-        _primaryVolume = 0.0;
-        _secondaryVolume = 0.0;
+  /// Starts the active pack's loops and stops any loop it does not use. Runs
+  /// inside [_enqueueLoop].
+  Future<void> _playLoops({
+    double? primaryVolume,
+    double? secondaryVolume,
+  }) async {
+    final primaryAsset = primaryVolume == null
+        ? null
+        : _activePack.primaryLoopAsset;
+    final secondaryAsset = secondaryVolume == null
+        ? null
+        : _activePack.secondaryLoopAsset;
+    _primaryVolume = primaryAsset == null ? 0.0 : primaryVolume!;
+    _secondaryVolume = secondaryAsset == null ? 0.0 : secondaryVolume!;
 
-      case BackgroundLayerMode.joggingZoneOnly:
-        final asset = _activePack.primaryLoopAsset;
-        if (asset == null) return;
-        final target = _inJoggingZone ? 1.0 : 0.0;
-        _primaryVolume = target;
-        await _primaryLoop.startLoop(asset, volume: target);
+    if (primaryAsset == null && _primaryLoaded) await _primaryLoop.stop();
+    if (secondaryAsset == null && _secondaryLoaded) await _secondaryLoop.stop();
+    _primaryLoaded = primaryAsset != null;
+    _secondaryLoaded = secondaryAsset != null;
 
-      case BackgroundLayerMode.dualStemBarAligned:
-        final walkAsset = _activePack.primaryLoopAsset;
-        final jogAsset = _activePack.secondaryLoopAsset;
-        if (walkAsset == null || jogAsset == null) return;
-        _primaryVolume = 1.0;
-        _secondaryVolume = _inJoggingZone ? 1.0 : 0.0;
-        _dualStemStartedAtMs = _clockMs();
-        await _startDualStems(
-          walkAsset: walkAsset,
-          jogAsset: jogAsset,
-          primaryVolume: _primaryVolume,
-          secondaryVolume: _secondaryVolume,
-        );
-
-      case BackgroundLayerMode.continuous:
-        final asset = _activePack.primaryLoopAsset;
-        if (asset == null) return;
-        _primaryVolume = 1.0;
-        _secondaryVolume = 0.0;
-        await _primaryLoop.startLoop(asset, volume: 1.0);
+    if (primaryAsset != null && secondaryAsset != null) {
+      await _startDualStems(
+        walkAsset: primaryAsset,
+        jogAsset: secondaryAsset,
+        primaryVolume: _primaryVolume,
+        secondaryVolume: _secondaryVolume,
+      );
+    } else if (primaryAsset != null) {
+      await _primaryLoop.startLoop(primaryAsset, volume: _primaryVolume);
     }
   }
+
+  Future<void> _startLayersForActivePack(int token) => _enqueueLoop(() async {
+    if (token != _sessionToken) return;
+    final zoneVolume = _inJoggingZone ? 1.0 : 0.0;
+    switch (_activePack.backgroundMode) {
+      case BackgroundLayerMode.silent:
+        await _playLoops();
+      case BackgroundLayerMode.joggingZoneOnly:
+        await _playLoops(primaryVolume: zoneVolume);
+      case BackgroundLayerMode.dualStemBarAligned:
+        _dualStemStartedAtMs = _clockMs();
+        await _playLoops(primaryVolume: 1.0, secondaryVolume: zoneVolume);
+      case BackgroundLayerMode.continuous:
+        await _playLoops(primaryVolume: 1.0);
+    }
+    if (token == _sessionToken && _isSilenced) {
+      await _primaryLoop.pause();
+      await _secondaryLoop.pause();
+    }
+  });
 
   void _onEnterJoggingZone(int nowMs) {
     if (_activePack.backgroundMode == BackgroundLayerMode.joggingZoneOnly) {
@@ -836,7 +965,7 @@ class StradioAudioEngine {
         _fadeSecondaryTo(1.0);
       } else {
         _barAlignTimer = Timer(Duration(milliseconds: delayMs), () {
-          if (_isSessionActive && !_isPaused && _inJoggingZone) {
+          if (_isSessionActive && !_isSilenced && _inJoggingZone) {
             _fadeSecondaryTo(1.0);
           }
         });
@@ -862,7 +991,7 @@ class StradioAudioEngine {
         final target = _inJoggingZone ? 1.0 : 0.0;
         if (immediate) {
           _primaryVolume = target;
-          unawaited(_primaryLoop.setVolume(target));
+          unawaited(_enqueueLoop(() => _primaryLoop.setVolume(target)));
         } else {
           _fadePrimaryTo(target);
         }
@@ -871,8 +1000,10 @@ class StradioAudioEngine {
         if (immediate) {
           _primaryVolume = 1.0;
           _secondaryVolume = secondaryTarget;
-          unawaited(_primaryLoop.setVolume(1.0));
-          unawaited(_secondaryLoop.setVolume(secondaryTarget));
+          unawaited(_enqueueLoop(() => _primaryLoop.setVolume(1.0)));
+          unawaited(
+            _enqueueLoop(() => _secondaryLoop.setVolume(secondaryTarget)),
+          );
         } else {
           _fadePrimaryTo(1.0);
           _fadeSecondaryTo(secondaryTarget);
@@ -880,7 +1011,7 @@ class StradioAudioEngine {
       case BackgroundLayerMode.continuous:
         if (immediate) {
           _primaryVolume = 1.0;
-          unawaited(_primaryLoop.setVolume(1.0));
+          unawaited(_enqueueLoop(() => _primaryLoop.setVolume(1.0)));
         } else {
           _fadePrimaryTo(1.0);
         }
@@ -900,18 +1031,22 @@ class StradioAudioEngine {
   void _fadePrimaryTo(double target) {
     _primaryVolume = target;
     if (fadeDuration <= Duration.zero) {
-      unawaited(_primaryLoop.setVolume(target));
+      unawaited(_enqueueLoop(() => _primaryLoop.setVolume(target)));
     } else {
-      unawaited(_primaryLoop.fadeVolume(target, fadeDuration));
+      unawaited(
+        _enqueueLoop(() => _primaryLoop.fadeVolume(target, fadeDuration)),
+      );
     }
   }
 
   void _fadeSecondaryTo(double target) {
     _secondaryVolume = target;
     if (fadeDuration <= Duration.zero) {
-      unawaited(_secondaryLoop.setVolume(target));
+      unawaited(_enqueueLoop(() => _secondaryLoop.setVolume(target)));
     } else {
-      unawaited(_secondaryLoop.fadeVolume(target, fadeDuration));
+      unawaited(
+        _enqueueLoop(() => _secondaryLoop.fadeVolume(target, fadeDuration)),
+      );
     }
   }
 
@@ -928,10 +1063,18 @@ class StradioAudioEngine {
 
   Future<void> dispose() async {
     _lifecycleToken++;
+    _sessionToken++;
+    _switchToken++;
+    _isSessionActive = false;
+    _focus.setListener(null);
     await stopPreview();
+    _previewToken++;
     _cancelTimers();
-    await _primaryLoop.dispose();
-    await _secondaryLoop.dispose();
+    await _enqueueLoop(() async {
+      await _primaryLoop.dispose();
+      await _secondaryLoop.dispose();
+    });
     await _sfx.dispose();
+    await _focus.abandon();
   }
 }

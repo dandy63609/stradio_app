@@ -1,0 +1,626 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stradio_app/l10n/stradio_strings.dart';
+import 'package:stradio_app/main.dart';
+import 'package:stradio_app/models/experiment_models.dart';
+import 'package:stradio_app/models/sound_pack.dart';
+import 'package:stradio_app/screens/stradio/active_run_screen.dart';
+import 'package:stradio_app/services/audio_engine_service.dart';
+import 'package:stradio_app/services/audio_focus_service.dart';
+import 'package:stradio_app/services/error_reporter.dart';
+import 'package:stradio_app/services/foreground_notification_service.dart';
+import 'package:stradio_app/services/posthog_service.dart';
+import 'package:stradio_app/services/preferences_service.dart';
+import 'package:stradio_app/services/recording_repository.dart';
+import 'package:stradio_app/services/recording_service.dart';
+import 'package:stradio_app/services/run_clock.dart';
+import 'package:stradio_app/theme/stradio_theme.dart';
+
+class _MemoryStore implements RecordingStore {
+  final List<SavedRecording> saved = [];
+  ActiveSessionSnapshot? cache;
+
+  @override
+  Future<List<SavedRecording>> list() async => saved;
+
+  @override
+  Future<void> save(SavedRecording recording) async => saved.add(recording);
+
+  @override
+  Future<String> nextId(DateTime date) async => 'REC_${saved.length}';
+
+  @override
+  Future<void> clearAll() async => saved.clear();
+
+  @override
+  Future<void> saveActiveSessionCache(ActiveSessionSnapshot snapshot) async =>
+      cache = snapshot;
+
+  @override
+  Future<ActiveSessionSnapshot?> loadActiveSessionCache() async => cache;
+
+  @override
+  Future<void> clearActiveSessionCache() async => cache = null;
+}
+
+/// Behaves like the real player: loading a song takes time, and `stop` can
+/// only stop a song that has already started.
+class _SlowLoop implements AudioLoopBackend {
+  static final Set<String> playing = {};
+  static int _count = 0;
+
+  String? _handle;
+  bool paused = false;
+
+  @override
+  Future<void> startLoop(
+    String assetPath, {
+    double volume = 1.0,
+    double playbackRate = 1.0,
+  }) async {
+    await stop();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    _handle = '${assetPath.split('/').last}#${_count++}';
+    paused = false;
+    playing.add(_handle!);
+  }
+
+  @override
+  Future<void> stop() async {
+    playing.remove(_handle);
+    _handle = null;
+  }
+
+  @override
+  Future<void> pause() async => paused = true;
+
+  @override
+  Future<void> resume() async => paused = false;
+
+  @override
+  Future<void> setVolume(double volume) async {}
+
+  @override
+  Future<void> fadeVolume(double volume, Duration duration) async {}
+
+  @override
+  Future<void> setPlaybackRate(double rate) async {}
+
+  @override
+  Future<void> dispose() => stop();
+}
+
+class _FakeFocus implements AudioFocusBackend {
+  void Function(AudioFocusEvent event)? send;
+  AudioFocusResult answer = AudioFocusResult.granted;
+  int requests = 0;
+
+  @override
+  void setListener(void Function(AudioFocusEvent event)? listener) =>
+      send = listener;
+
+  @override
+  Future<AudioFocusResult> request({bool brief = false}) async {
+    requests++;
+    return answer;
+  }
+
+  @override
+  Future<void> abandon() async {}
+}
+
+/// Never finishes loading, like a sensor or phone that hangs.
+class _StuckSfx extends NoopStepSfxBackend {
+  final Completer<void> finish = Completer<void>();
+
+  @override
+  Future<void> preload(List<String> assetPaths) => finish.future;
+}
+
+RecordingService _sensor() => RecordingService(
+  source: (_) =>
+      Stream.value(AccelerometerEvent(0.0, 0.0, 9.81, DateTime.now())),
+  userSource: (_) => const Stream.empty(),
+);
+
+PostHogTelemetryService _telemetry() =>
+    PostHogTelemetryService(apiKey: '', transport: (_, _) async => 200);
+
+ActiveSessionSnapshot _unfinishedRun() => ActiveSessionSnapshot(
+  recordingId: 'REC_CUT_OFF',
+  createdAt: DateTime(2026, 12, 24, 7),
+  config: const ExperimentConfig(
+    participantId: 'Runner',
+    activity: Activity.jogging,
+    phonePlacement: PhonePlacement.pocket,
+    placementDetail: 'Pocket',
+    trialNumber: 1,
+  ),
+  targetBpm: 160,
+  activeDurationSeconds: 300,
+  liveStepCount: 780,
+);
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await StradioPreferencesService.init();
+    _SlowLoop.playing.clear();
+  });
+
+  group('Leaving a run', () {
+    late _MemoryStore store;
+    late NoopForegroundNotificationService foreground;
+    late StradioAudioEngine audio;
+
+    Future<void> startRun(WidgetTester tester) async {
+      store = _MemoryStore();
+      foreground = NoopForegroundNotificationService();
+      audio = StradioAudioEngine.noop();
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: StradioTheme.daylightTheme,
+          home: const Text('HOME'),
+        ),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ActiveRunScreen(
+            store: store,
+            recordingService: _sensor(),
+            postHogService: _telemetry(),
+            foregroundService: foreground,
+            audioEngine: audio,
+            autoStart: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(foreground.isServiceActive, isTrue);
+    }
+
+    Future<void> goBack(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Back asks first and the run goes on', (tester) async {
+      await startRun(tester);
+      await goBack(tester);
+      expect(find.byKey(const Key('leave_run_dialog')), findsOneWidget);
+      expect(foreground.isServiceActive, isTrue);
+
+      await tester.tap(find.byKey(const Key('leave_run_keep_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('leave_run_dialog')), findsNothing);
+      expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+      expect(audio.isSessionActive, isTrue);
+    });
+
+    testWidgets('Finish and save keeps the run', (tester) async {
+      await startRun(tester);
+      await goBack(tester);
+      await tester.tap(find.byKey(const Key('leave_run_finish_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cadence_summary_page')), findsOneWidget);
+      expect(store.saved, hasLength(1));
+      expect(store.cache, isNull);
+    });
+
+    testWidgets('Discard leaves nothing behind', (tester) async {
+      await startRun(tester);
+      await goBack(tester);
+      await tester.tap(find.byKey(const Key('leave_run_discard_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('HOME'), findsOneWidget);
+      expect(store.saved, isEmpty);
+      expect(store.cache, isNull);
+      expect(audio.isSessionActive, isFalse);
+      expect(foreground.isServiceActive, isFalse);
+    });
+
+    testWidgets('Stop from the notification closes an open dialog', (
+      tester,
+    ) async {
+      await startRun(tester);
+      await goBack(tester);
+      foreground.simulateNotificationAction('finish');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('leave_run_dialog')), findsNothing);
+      expect(find.byKey(const Key('cadence_summary_page')), findsOneWidget);
+      await goBack(tester);
+      expect(find.text('HOME'), findsOneWidget);
+      expect(store.saved, hasLength(1));
+    });
+  });
+
+  group('Music never gets stuck', () {
+    late _FakeFocus focus;
+    late _SlowLoop primary;
+
+    StradioAudioEngine engine([
+      SoundPackId pack = SoundPackId.breakbeatFvnky,
+    ]) => StradioAudioEngine(
+      primaryLoopBackend: primary = _SlowLoop(),
+      secondaryLoopBackend: _SlowLoop(),
+      sfxBackend: NoopStepSfxBackend(),
+      focusBackend: focus = _FakeFocus(),
+      initialPack: pack,
+      fadeDuration: const Duration(milliseconds: 100),
+    );
+
+    const moment = Duration(milliseconds: 50);
+    const settled = Duration(milliseconds: 1500);
+
+    testWidgets('Audition on and off quickly', (tester) async {
+      final audio = engine();
+      unawaited(audio.startPreview(packId: SoundPackId.gbaSandHop));
+      await tester.pump(moment);
+      unawaited(audio.stopPreview());
+      await tester.pump(settled);
+      expect(_SlowLoop.playing, isEmpty);
+      expect(audio.isPreviewing, isFalse);
+      await audio.dispose();
+    });
+
+    testWidgets('Two quick pack changes keep only the last one', (
+      tester,
+    ) async {
+      final audio = engine();
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      unawaited(audio.switchPack(SoundPackId.gbaSandHop));
+      await tester.pump(moment);
+      unawaited(audio.switchPack(SoundPackId.lariNgacir));
+      await tester.pump(settled);
+      expect(_SlowLoop.playing, hasLength(2));
+      expect(_SlowLoop.playing, everyElement(startsWith('lari_ngacir')));
+
+      unawaited(audio.stopSession());
+      await tester.pump(settled);
+      expect(_SlowLoop.playing, isEmpty);
+      await audio.dispose();
+    });
+
+    testWidgets('Finishing right after starting', (tester) async {
+      final audio = engine(SoundPackId.gbaSandHop);
+      unawaited(audio.startSession());
+      await tester.pump(moment);
+      unawaited(audio.stopSession());
+      await tester.pump(settled);
+      expect(_SlowLoop.playing, isEmpty);
+      await audio.dispose();
+    });
+
+    testWidgets('Audition followed at once by a run', (tester) async {
+      final audio = engine(SoundPackId.gbaSandHop);
+      unawaited(audio.startPreview());
+      await tester.pump(moment);
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      expect(_SlowLoop.playing, hasLength(1));
+      unawaited(audio.stopSession());
+      await tester.pump(settled);
+      expect(_SlowLoop.playing, isEmpty);
+      await audio.dispose();
+    });
+
+    testWidgets('A new silent run right after a music run stops the music', (
+      tester,
+    ) async {
+      final audio = engine(SoundPackId.lariNgacir);
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      unawaited(audio.stopSession());
+      unawaited(audio.switchPack(SoundPackId.squid));
+      await tester.pump(moment);
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      expect(_SlowLoop.playing, isEmpty);
+      await audio.dispose();
+    });
+
+    testWidgets('A call pauses the music and it returns afterwards', (
+      tester,
+    ) async {
+      final audio = engine(SoundPackId.gbaSandHop);
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      focus.send!(AudioFocusEvent.lostBriefly);
+      await tester.pump(moment);
+      expect(primary.paused, isTrue);
+      expect(audio.isSessionActive, isTrue);
+      expect(audio.isMusicInterrupted, isTrue);
+
+      focus.send!(AudioFocusEvent.gained);
+      await tester.pump(moment);
+      expect(primary.paused, isFalse);
+      expect(audio.isMusicInterrupted, isFalse);
+      await audio.dispose();
+      await tester.pump(settled);
+    });
+
+    testWidgets('Unplugged earphones keep the music off until asked', (
+      tester,
+    ) async {
+      final audio = engine(SoundPackId.gbaSandHop);
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      focus.send!(AudioFocusEvent.earphonesRemoved);
+      focus.send!(AudioFocusEvent.gained);
+      await tester.pump(moment);
+      expect(primary.paused, isTrue);
+
+      await audio.resumeMusic();
+      await tester.pump(moment);
+      expect(primary.paused, isFalse);
+      await audio.dispose();
+      await tester.pump(settled);
+    });
+
+    testWidgets('Footstep-only packs leave other music apps alone', (
+      tester,
+    ) async {
+      final audio = engine(SoundPackId.squid);
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      expect(focus.requests, 0);
+      await audio.dispose();
+      await tester.pump(settled);
+    });
+
+    testWidgets('Starting during a call waits for it to end', (tester) async {
+      final audio = engine(SoundPackId.gbaSandHop);
+      focus.answer = AudioFocusResult.delayed;
+      unawaited(audio.startSession());
+      await tester.pump(settled);
+      expect(primary.paused, isTrue);
+      focus.send!(AudioFocusEvent.gained);
+      await tester.pump(moment);
+      expect(primary.paused, isFalse);
+      await audio.dispose();
+      await tester.pump(settled);
+    });
+
+    testWidgets('The run screen shows the pause and can end it', (
+      tester,
+    ) async {
+      final audio = engine(SoundPackId.gbaSandHop);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StradioTheme.daylightTheme,
+          home: ActiveRunScreen(
+            store: _MemoryStore(),
+            recordingService: _sensor(),
+            postHogService: _telemetry(),
+            foregroundService: NoopForegroundNotificationService(),
+            audioEngine: audio,
+            initialSoundPackId: SoundPackId.gbaSandHop,
+            autoStart: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      focus.send!(AudioFocusEvent.earphonesRemoved);
+      await tester.pump();
+      await tester.tap(find.text('MUSIC PAUSED • TAP TO PLAY'));
+      await tester.pump();
+      expect(audio.isMusicInterrupted, isFalse);
+      expect(find.text('MUSIC PAUSED • TAP TO PLAY'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(settled);
+    });
+  });
+
+  group('Opening the app', () {
+    Widget app(_MemoryStore store, {bool showIntro = true}) => StradioApp(
+      store: store,
+      recordingService: _sensor(),
+      postHogService: _telemetry(),
+      foregroundNotificationService: NoopForegroundNotificationService(),
+      audioEngine: StradioAudioEngine.noop(),
+      showFirstLaunchModal: true,
+      showIntro: showIntro,
+    );
+
+    testWidgets('Plays the intro, then shows the earphones tip', (
+      tester,
+    ) async {
+      await tester.pumpWidget(app(_MemoryStore()));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const Key('stradio_intro')), findsOneWidget);
+      expect(
+        find.byKey(const Key('earphones_recommendation_modal')),
+        findsNothing,
+      );
+      // Never longer than about three seconds, whatever is still loading.
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(const Key('stradio_intro')), findsNothing);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('earphones_recommendation_modal')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Offers to recover an unfinished run right away', (
+      tester,
+    ) async {
+      final store = _MemoryStore()..cache = _unfinishedRun();
+      await tester.pumpWidget(app(store));
+      await tester.pumpAndSettle();
+      expect(find.text('Recover unfinished run?'), findsOneWidget);
+
+      // Going back must not lose it.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(store.cache, isNotNull);
+
+      await tester.tap(find.byKey(const Key('recovery_review_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cadence_summary_page')), findsOneWidget);
+      final save = find.byKey(const Key('start_new_run_button'));
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(store.saved.single.liveStepCount, 780);
+      expect(store.cache, isNull);
+    });
+  });
+
+  group('Loading before a run', () {
+    testWidgets('Shows until the music is ready', (tester) async {
+      final sfx = _StuckSfx();
+      final foreground = NoopForegroundNotificationService();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StradioTheme.daylightTheme,
+          home: ActiveRunScreen(
+            store: _MemoryStore(),
+            recordingService: _sensor(),
+            postHogService: _telemetry(),
+            foregroundService: foreground,
+            audioEngine: StradioAudioEngine(
+              primaryLoopBackend: NoopAudioLoopBackend(),
+              secondaryLoopBackend: NoopAudioLoopBackend(),
+              sfxBackend: sfx,
+            ),
+            language: AppLanguage.id,
+            autoStart: true,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Mencari ritmemu'), findsOneWidget);
+      expect(find.text('Memuat musikmu'), findsOneWidget);
+      expect(foreground.isServiceActive, isFalse);
+
+      sfx.finish.complete();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('run_loading_view')), findsNothing);
+      expect(foreground.isServiceActive, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('Music that hangs does not block the run', (tester) async {
+      final foreground = NoopForegroundNotificationService();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StradioTheme.daylightTheme,
+          home: ActiveRunScreen(
+            store: _MemoryStore(),
+            recordingService: _sensor(),
+            postHogService: _telemetry(),
+            foregroundService: foreground,
+            audioEngine: StradioAudioEngine(
+              primaryLoopBackend: NoopAudioLoopBackend(),
+              secondaryLoopBackend: NoopAudioLoopBackend(),
+              sfxBackend: _StuckSfx(),
+            ),
+            autoStart: true,
+          ),
+        ),
+      );
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(foreground.isServiceActive, isTrue);
+      expect(find.byKey(const Key('run_loading_view')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+  });
+
+  test('Run time stays right when the phone skips timer calls', () async {
+    const second = Duration(milliseconds: 40);
+    final clock = RunClock(second: second);
+    var counted = 0;
+    var calls = 0;
+    clock.start((passed) {
+      counted += passed;
+      calls++;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    // Keep the phone busy for ten "seconds" so that timer calls are missed.
+    final busy = Stopwatch()..start();
+    while (busy.elapsed < second * 10) {}
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    clock.stop();
+    expect(counted, inInclusiveRange(12, 16));
+    expect(calls, lessThan(counted));
+  });
+
+  test('Errors are reported once and only with permission', () async {
+    final telemetry = _telemetry();
+    final reporter = StradioErrorReporter(telemetry, distinctId: 'test');
+    reporter
+      ..report(StateError('broken'), StackTrace.current)
+      ..report(StateError('broken'), StackTrace.current);
+    await Future<void>.delayed(Duration.zero);
+    expect(telemetry.recordedEvents.map((e) => e.event), ['app_error']);
+
+    telemetry.setEnabled(false);
+    reporter.report(StateError('another'), null);
+    await Future<void>.delayed(Duration.zero);
+    expect(telemetry.recordedEvents, hasLength(1));
+  });
+
+  testWidgets('Screens fit small phones, large text and split screen', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.devicePixelRatio = 1;
+    for (final size in const [Size(320, 568), Size(360, 640), Size(412, 480)]) {
+      for (final textScale in const [1.0, 2.0]) {
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        await tester.pumpWidget(
+          StradioApp(
+            key: UniqueKey(),
+            store: _MemoryStore(),
+            recordingService: _sensor(),
+            postHogService: _telemetry(),
+            foregroundNotificationService: NoopForegroundNotificationService(),
+            audioEngine: StradioAudioEngine.noop(),
+            showFirstLaunchModal: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'home $size $textScale');
+        expect(
+          tester
+              .getRect(find.text('Stradio'))
+              .overlaps(
+                tester.getRect(
+                  find.byKey(const Key('pre_run_settings_button')),
+                ),
+              ),
+          isFalse,
+        );
+
+        await tester.drag(
+          find.byKey(const Key('swipe_to_start_pill')),
+          Offset(size.width, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'run $size $textScale');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+      }
+    }
+  });
+}

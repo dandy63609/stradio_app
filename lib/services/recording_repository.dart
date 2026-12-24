@@ -27,10 +27,7 @@ String nextRecordingId(Iterable<String> existingIds, DateTime date) {
   return 'REC_${day}_${(highest + 1).toString().padLeft(3, '0')}';
 }
 
-String recordingToJson(
-  SavedRecording recording, {
-  bool? includeRawSamples,
-}) {
+String recordingToJson(SavedRecording recording, {bool? includeRawSamples}) {
   final keepRaw = includeRawSamples ?? recording.includeRawSamples;
   return jsonEncode({
     'recording_id': recording.recordingId,
@@ -111,8 +108,8 @@ SavedRecording recordingFromJson(String source) {
     liveStepCount: (root['live_step_count'] as num?)?.toInt() ?? 0,
     replayDetections: replay,
     replayVariantDetections: variantReplay,
-    summaryDurationSeconds:
-        (root['summary_duration_seconds'] as num?)?.toDouble(),
+    summaryDurationSeconds: (root['summary_duration_seconds'] as num?)
+        ?.toDouble(),
     summaryCadenceBucketsSpm: buckets,
     targetBpm: (root['target_bpm'] as num?)?.toInt(),
     includeRawSamples: includeRaw,
@@ -270,7 +267,7 @@ class FileRecordingStore implements RecordingStore {
         'raw recordings are immutable.',
       );
     }
-    await file.writeAsString(recordingToJson(recording), flush: true);
+    await _writeWhole(file, recordingToJson(recording));
   }
 
   @override
@@ -301,6 +298,14 @@ class FileRecordingStore implements RecordingStore {
     await clearActiveSessionCache();
   }
 
+  /// Writes to a temporary file first, so a phone that dies halfway leaves the
+  /// previous version instead of a broken one.
+  Future<void> _writeWhole(File file, String content) async {
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(content, flush: true);
+    await temporary.rename(file.path);
+  }
+
   Future<File> _cacheFile() async {
     final directory = await _directory();
     return File('${directory.path}/.temp_active_run.json');
@@ -315,7 +320,7 @@ class FileRecordingStore implements RecordingStore {
       final encoded = snapshot.samples.length > 200
           ? await compute(_encodeSnapshotMap, map)
           : _encodeSnapshotMap(map);
-      await file.writeAsString(encoded);
+      await _writeWhole(file, encoded);
     } on Object {
       // Ignore cache write errors in restricted sandbox
     }

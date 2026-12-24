@@ -497,242 +497,253 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     final isPhotoGlass = _mode == ShareExportMode.photoGlass;
     final highContrast = MediaQuery.highContrastOf(context);
 
-    return Scaffold(
-      key: const Key('share_studio_screen'),
-      backgroundColor: const Color(0xFF0E0E14),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 1. Full-Screen Edge-to-Edge Canvas + Capture Layer
-          Positioned.fill(
-            child: _buildFullScreenCanvas(
-              isPhotoGlass: isPhotoGlass,
-              highContrast: highContrast,
-            ),
-          ),
-
-          // 2. Floating Top Glass Chrome (Close, Mode Switcher, Template Pills)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Semantics(
-                          button: true,
-                          label: 'Back to summary',
-                          child: _DarkGlassCircleButton(
-                            key: const Key('share_studio_back_button'),
-                            highContrast: highContrast,
-                            icon: Icons.close_rounded,
-                            tooltip: 'Close',
-                            onTap: () => Navigator.of(context).pop(),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _DarkGlassContainer(
-                            highContrast: highContrast,
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
-                            ),
-                            padding: const EdgeInsets.all(4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: _GlassModeTab(
-                                    key: const Key('share_mode_sticker_tab'),
-                                    label: s.transparentStickerTab,
-                                    selected: !isPhotoGlass,
-                                    onTap: () => setState(() {
-                                      _mode =
-                                          ShareExportMode.transparentSticker;
-                                      _statusMessage = null;
-                                    }),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _GlassModeTab(
-                                    key: const Key(
-                                      'share_mode_photo_glass_tab',
-                                    ),
-                                    label: s.photoGlassTab,
-                                    selected: isPhotoGlass,
-                                    onTap: () => setState(() {
-                                      _mode = ShareExportMode.photoGlass;
-                                      _statusMessage = null;
-                                    }),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        _DarkGlassCircleButton(
-                          key: const Key('share_studio_reset_transform_button'),
-                          highContrast: highContrast,
-                          icon: _hasTransform
-                              ? Icons.center_focus_strong_rounded
-                              : Icons.open_with_rounded,
-                          iconColor: _hasTransform
-                              ? StradioColors.sonicCoral
-                              : Colors.white.withValues(alpha: 0.45),
-                          tooltip: 'Reset card position & size',
-                          onTap: _hasTransform ? _resetTransform : null,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Template Selector Glass Bar
-                    Center(
-                      child: _DarkGlassContainer(
-                        highContrast: highContrast,
-                        borderRadius: BorderRadius.circular(StradioRadii.full),
-                        padding: const EdgeInsets.all(4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (!isPhotoGlass)
-                              for (
-                                var i = 0;
-                                i < StickerTemplateId.values.length;
-                                i++
-                              )
-                                Flexible(
-                                  child: _GlassTemplatePill(
-                                    key: Key(
-                                      'share_template_${StickerTemplateId.values[i].name}',
-                                    ),
-                                    label: StickerTemplateId.values[i].label,
-                                    selected:
-                                        _stickerTemplate ==
-                                        StickerTemplateId.values[i],
-                                    onTap: () => setState(() {
-                                      _stickerTemplate =
-                                          StickerTemplateId.values[i];
-                                      _statusMessage = null;
-                                    }),
-                                  ),
-                                )
-                            else
-                              for (
-                                var i = 0;
-                                i < PhotoGlassTemplateId.values.length;
-                                i++
-                              )
-                                Flexible(
-                                  child: _GlassTemplatePill(
-                                    key: Key(
-                                      'share_template_${PhotoGlassTemplateId.values[i].name}',
-                                    ),
-                                    label: PhotoGlassTemplateId.values[i].label,
-                                    selected:
-                                        _photoTemplate ==
-                                        PhotoGlassTemplateId.values[i],
-                                    onTap: () => setState(() {
-                                      _photoTemplate =
-                                          PhotoGlassTemplateId.values[i];
-                                      _statusMessage = null;
-                                    }),
-                                  ),
-                                ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+    // Light clock and battery icons on this dark page.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Scaffold(
+        key: const Key('share_studio_screen'),
+        backgroundColor: const Color(0xFF0E0E14),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // 1. Full-Screen Edge-to-Edge Canvas + Capture Layer
+            Positioned.fill(
+              child: _buildFullScreenCanvas(
+                isPhotoGlass: isPhotoGlass,
+                highContrast: highContrast,
               ),
             ),
-          ),
 
-          // 3. Floating Bottom Glass Dock (Hint, Status, Backdrop Strip, Save / Add to Story)
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_statusMessage != null) ...[
+            // 2. Floating Top Glass Chrome (Close, Mode Switcher, Template Pills)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: 'Back to summary',
+                            child: _DarkGlassCircleButton(
+                              key: const Key('share_studio_back_button'),
+                              highContrast: highContrast,
+                              icon: Icons.close_rounded,
+                              tooltip: 'Close',
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _DarkGlassContainer(
+                              highContrast: highContrast,
+                              borderRadius: BorderRadius.circular(
+                                StradioRadii.full,
+                              ),
+                              padding: const EdgeInsets.all(4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _GlassModeTab(
+                                      key: const Key('share_mode_sticker_tab'),
+                                      label: s.transparentStickerTab,
+                                      selected: !isPhotoGlass,
+                                      onTap: () => setState(() {
+                                        _mode =
+                                            ShareExportMode.transparentSticker;
+                                        _statusMessage = null;
+                                      }),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _GlassModeTab(
+                                      key: const Key(
+                                        'share_mode_photo_glass_tab',
+                                      ),
+                                      label: s.photoGlassTab,
+                                      selected: isPhotoGlass,
+                                      onTap: () => setState(() {
+                                        _mode = ShareExportMode.photoGlass;
+                                        _statusMessage = null;
+                                      }),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _DarkGlassCircleButton(
+                            key: const Key(
+                              'share_studio_reset_transform_button',
+                            ),
+                            highContrast: highContrast,
+                            icon: _hasTransform
+                                ? Icons.center_focus_strong_rounded
+                                : Icons.open_with_rounded,
+                            iconColor: _hasTransform
+                                ? StradioColors.sonicCoral
+                                : Colors.white.withValues(alpha: 0.45),
+                            tooltip: 'Reset card position & size',
+                            onTap: _hasTransform ? _resetTransform : null,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Template Selector Glass Bar
                       Center(
                         child: _DarkGlassContainer(
                           highContrast: highContrast,
                           borderRadius: BorderRadius.circular(
                             StradioRadii.full,
                           ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            _statusMessage!,
-                            key: const Key('share_studio_status_text'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: StradioTypography.body(
-                              fontSize: 12,
-                              color: _statusIsError
-                                  ? StradioColors.sonicCoral
-                                  : StradioColors.textOnDark,
-                            ),
+                          padding: const EdgeInsets.all(4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!isPhotoGlass)
+                                for (
+                                  var i = 0;
+                                  i < StickerTemplateId.values.length;
+                                  i++
+                                )
+                                  Flexible(
+                                    child: _GlassTemplatePill(
+                                      key: Key(
+                                        'share_template_${StickerTemplateId.values[i].name}',
+                                      ),
+                                      label: StickerTemplateId.values[i].label,
+                                      selected:
+                                          _stickerTemplate ==
+                                          StickerTemplateId.values[i],
+                                      onTap: () => setState(() {
+                                        _stickerTemplate =
+                                            StickerTemplateId.values[i];
+                                        _statusMessage = null;
+                                      }),
+                                    ),
+                                  )
+                              else
+                                for (
+                                  var i = 0;
+                                  i < PhotoGlassTemplateId.values.length;
+                                  i++
+                                )
+                                  Flexible(
+                                    child: _GlassTemplatePill(
+                                      key: Key(
+                                        'share_template_${PhotoGlassTemplateId.values[i].name}',
+                                      ),
+                                      label:
+                                          PhotoGlassTemplateId.values[i].label,
+                                      selected:
+                                          _photoTemplate ==
+                                          PhotoGlassTemplateId.values[i],
+                                      onTap: () => setState(() {
+                                        _photoTemplate =
+                                            PhotoGlassTemplateId.values[i];
+                                        _statusMessage = null;
+                                      }),
+                                    ),
+                                  ),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
                     ],
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.34),
-                          borderRadius: BorderRadius.circular(
-                            StradioRadii.full,
-                          ),
-                        ),
-                        child: Text(
-                          _hasTransform
-                              ? s.doubleTapResetHint
-                              : s.dragPinchHint,
-                          key: const Key('photo_glass_drag_hint'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: StradioTypography.metricLabel(
-                            color: Colors.white.withValues(alpha: 0.85),
-                          ).copyWith(fontSize: 11),
-                        ),
-                      ),
-                    ),
-                    if (isPhotoGlass) ...[
-                      const SizedBox(height: 10),
-                      _buildBackdropStrip(highContrast: highContrast),
-                    ],
-                    const SizedBox(height: 12),
-                    _buildBottomActionRow(s: s),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+
+            // 3. Floating Bottom Glass Dock (Hint, Status, Backdrop Strip, Save / Add to Story)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_statusMessage != null) ...[
+                        Center(
+                          child: _DarkGlassContainer(
+                            highContrast: highContrast,
+                            borderRadius: BorderRadius.circular(
+                              StradioRadii.full,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              _statusMessage!,
+                              key: const Key('share_studio_status_text'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: StradioTypography.body(
+                                fontSize: 12,
+                                color: _statusIsError
+                                    ? StradioColors.sonicCoral
+                                    : StradioColors.textOnDark,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.34),
+                            borderRadius: BorderRadius.circular(
+                              StradioRadii.full,
+                            ),
+                          ),
+                          child: Text(
+                            _hasTransform
+                                ? s.doubleTapResetHint
+                                : s.dragPinchHint,
+                            key: const Key('photo_glass_drag_hint'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: StradioTypography.metricLabel(
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ).copyWith(fontSize: 11),
+                          ),
+                        ),
+                      ),
+                      if (isPhotoGlass) ...[
+                        const SizedBox(height: 10),
+                        _buildBackdropStrip(highContrast: highContrast),
+                      ],
+                      const SizedBox(height: 12),
+                      _buildBottomActionRow(s: s),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

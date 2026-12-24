@@ -113,13 +113,43 @@ class StradioStringsEn extends StradioStrings {
       'Switch live without interrupting your run';
 
   @override
+  String get leaveRunTitle => 'Leave this run?';
+
+  @override
+  String get leaveRunBody => 'Your run is still being recorded.';
+
+  @override
+  String get keepRunningAction => 'Keep running';
+
+  @override
+  String get finishAndSaveAction => 'Finish and save';
+
+  @override
+  String get discardRunAction => 'Discard run';
+
+  @override
+  String get runLoadingTitle => 'Finding your rhythm';
+
+  @override
+  String get runLoadingSensor => 'Checking motion sensor';
+
+  @override
+  String get runLoadingSound => 'Loading your sound pack';
+
+  @override
+  String get musicPausedHint => 'MUSIC PAUSED • TAP TO PLAY';
+
+  @override
   String get recoverRunTitle => 'Recover unfinished run?';
 
   @override
-  String recoverRunBody(int sampleCount, int durationSeconds, {int stepCount = 0}) =>
-      sampleCount > 0
-          ? 'Found an unsaved session with $sampleCount sensor samples (${durationSeconds}s).'
-          : 'Found an unsaved session with $stepCount steps (${durationSeconds}s).';
+  String recoverRunBody(
+    int sampleCount,
+    int durationSeconds, {
+    int stepCount = 0,
+  }) => sampleCount > 0
+      ? 'Found an unsaved session with $sampleCount sensor samples (${durationSeconds}s).'
+      : 'Found an unsaved session with $stepCount steps (${durationSeconds}s).';
 
   @override
   String get discardAction => 'Discard';

@@ -20,7 +20,9 @@ import '../../widgets/earphones_recommendation_modal.dart';
 import '../../widgets/glass_action_track.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/target_calibration_sheet.dart';
+import '../../widgets/stradio_loading.dart';
 import 'active_run_screen.dart';
+import 'run_recovery.dart';
 
 /// Surface 1: Pre-Run Ignition (`Phase 5` — Artsy ICM B&W Hero + 2-Column Bento Glass Deck).
 ///
@@ -40,6 +42,7 @@ class PreRunIgnitionScreen extends StatefulWidget {
     this.initialProfile,
     this.initialSoundPackId,
     this.showFirstLaunchModal,
+    this.showIntro = false,
   });
 
   final RecordingStore? store;
@@ -52,6 +55,9 @@ class PreRunIgnitionScreen extends StatefulWidget {
 
   /// Overrides persisted `has_seen_audio_recommendation` when provided (useful for tests).
   final bool? showFirstLaunchModal;
+
+  /// Plays the opening animation above this screen while it gets ready.
+  final bool showIntro;
 
   @override
   State<PreRunIgnitionScreen> createState() => _PreRunIgnitionScreenState();
@@ -72,6 +78,8 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
   late double _targetDistanceKm;
   bool _isPackDeckExpanded = false;
   bool _launching = false;
+  late bool _introVisible = widget.showIntro;
+  final Completer<void> _heroReady = Completer<void>();
 
   @override
   void initState() {
@@ -95,7 +103,17 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _maybeShowEarphonesModal();
+      if (!_introVisible) {
+        unawaited(_welcome());
+        return;
+      }
+      unawaited(
+        precacheImage(
+          const AssetImage(_runnerBackdropAsset),
+          context,
+          onError: (_, _) {},
+        ).whenComplete(_heroReady.complete),
+      );
     });
   }
 
@@ -107,6 +125,28 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
       unawaited(_audioEngine.stopPreview());
     }
     super.dispose();
+  }
+
+  void _onIntroDone() {
+    if (!mounted) return;
+    setState(() => _introVisible = false);
+    unawaited(_welcome());
+  }
+
+  /// First an unfinished run, if there is one, then the earphones tip.
+  Future<void> _welcome() async {
+    await offerRunRecovery(
+      context,
+      store: _store,
+      postHogService: _postHogService,
+      parameters: AlgorithmParameters.forSensitivity(
+        StradioPreferencesService.loadStrideSensitivity(),
+      ),
+      soundPackId: _selectedPackId,
+      language: _profile.language,
+      userHeightCm: _profile.validHeightCm,
+    );
+    if (mounted) await _maybeShowEarphonesModal();
   }
 
   Future<void> _maybeShowEarphonesModal() async {
@@ -258,7 +298,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     final topInset = media.padding.top;
     final bottomInset = media.padding.bottom;
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: StradioColors.warmIvory,
       body: Center(
         child: ConstrainedBox(
@@ -295,7 +335,10 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                 child: SizedBox(
                   height: 42,
                   child: Stack(
-                    alignment: Alignment.center,
+                    // Very narrow phones have no room for a centred name.
+                    alignment: media.size.width < 360
+                        ? Alignment.centerLeft
+                        : Alignment.center,
                     clipBehavior: Clip.none,
                     children: [
                       GlassSurface(
@@ -367,34 +410,34 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                       decoration: BoxDecoration(
                         color: StradioColors.midnight.withValues(alpha: 0.76),
                         borderRadius: BorderRadius.circular(StradioRadii.full),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25),
-                        ),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: StradioColors.sonicCoral,
+                      child: CustomPaint(
+                        painter: const SmokedGlassLight(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: StradioColors.sonicCoral,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 7),
-                            Text(
-                              '100 HZ IMU • STRIDE AUDIO',
-                              style: StradioTypography.microCap(
-                                color: StradioColors.textOnDark,
-                              ).copyWith(fontSize: 9.5, letterSpacing: 0.8),
-                            ),
-                          ],
+                              const SizedBox(width: 7),
+                              Text(
+                                '100 HZ IMU • STRIDE AUDIO',
+                                style: StradioTypography.microCap(
+                                  color: StradioColors.textOnDark,
+                                ).copyWith(fontSize: 9.5, letterSpacing: 0.8),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -414,6 +457,19 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
           ),
         ),
       ),
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        page,
+        if (_introVisible)
+          StradioIntro(
+            key: const Key('stradio_intro'),
+            ready: _heroReady.future,
+            onDone: _onIntroDone,
+          ),
+      ],
     );
   }
 
@@ -592,98 +648,104 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                         // Audition + Expand Dropdown Combined Obsidian Capsule
                         ValueListenableBuilder<bool>(
                           valueListenable: _audioEngine.isPreviewingNotifier,
-                          builder: (_, previewing, _) => Container(
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: previewing
-                                  ? StradioColors.sonicCoral
-                                  : StradioColors.midnight,
-                              borderRadius: BorderRadius.circular(
-                                StradioRadii.full,
+                          builder: (_, previewing, _) => CustomPaint(
+                            foregroundPainter: const SmokedGlassLight(),
+                            child: Container(
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: previewing
+                                    ? StradioColors.sonicCoral
+                                    : StradioColors.midnight,
+                                borderRadius: BorderRadius.circular(
+                                  StradioRadii.full,
+                                ),
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: InkWell(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: InkWell(
+                                      key: const Key(
+                                        'pre_run_preview_audio_button',
+                                      ),
+                                      borderRadius:
+                                          const BorderRadius.horizontal(
+                                            left: Radius.circular(999),
+                                          ),
+                                      onTap: _togglePreview,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Icon(
+                                              previewing
+                                                  ? Icons.stop_rounded
+                                                  : Icons.equalizer_rounded,
+                                              size: 13,
+                                              color: previewing
+                                                  ? StradioColors.textOnDark
+                                                  : StradioColors.sonicCoral,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                previewing
+                                                    ? 'Stop'
+                                                    : (isId
+                                                          ? 'Dengar'
+                                                          : 'Audition'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style:
+                                                    StradioTypography.microCap(
+                                                      color: StradioColors
+                                                          .textOnDark,
+                                                    ).copyWith(fontSize: 9.5),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    width: 1,
+                                    height: 16,
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                  ),
+                                  InkWell(
                                     key: const Key(
-                                      'pre_run_preview_audio_button',
+                                      'pre_run_timbre_dropdown_button',
                                     ),
                                     borderRadius: const BorderRadius.horizontal(
-                                      left: Radius.circular(999),
+                                      right: Radius.circular(999),
                                     ),
-                                    onTap: _togglePreview,
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      setState(
+                                        () => _isPackDeckExpanded =
+                                            !_isPackDeckExpanded,
+                                      );
+                                    },
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
+                                        vertical: 6,
                                       ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            previewing
-                                                ? Icons.stop_rounded
-                                                : Icons.equalizer_rounded,
-                                            size: 13,
-                                            color: previewing
-                                                ? StradioColors.textOnDark
-                                                : StradioColors.sonicCoral,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: Text(
-                                              previewing
-                                                  ? 'Stop'
-                                                  : (isId
-                                                        ? 'Dengar'
-                                                        : 'Audition'),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: StradioTypography.microCap(
-                                                color: StradioColors.textOnDark,
-                                              ).copyWith(fontSize: 9.5),
-                                            ),
-                                          ),
-                                        ],
+                                      child: Icon(
+                                        _isPackDeckExpanded
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        size: 16,
+                                        color: StradioColors.textOnDark,
                                       ),
                                     ),
                                   ),
-                                ),
-                                Container(
-                                  width: 1,
-                                  height: 16,
-                                  color: Colors.white.withValues(alpha: 0.18),
-                                ),
-                                InkWell(
-                                  key: const Key(
-                                    'pre_run_timbre_dropdown_button',
-                                  ),
-                                  borderRadius: const BorderRadius.horizontal(
-                                    right: Radius.circular(999),
-                                  ),
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    setState(
-                                      () => _isPackDeckExpanded =
-                                          !_isPackDeckExpanded,
-                                    );
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 6,
-                                    ),
-                                    child: Icon(
-                                      _isPackDeckExpanded
-                                          ? Icons.keyboard_arrow_up_rounded
-                                          : Icons.keyboard_arrow_down_rounded,
-                                      size: 16,
-                                      color: StradioColors.textOnDark,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -869,7 +931,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: StradioTypography.metricLabel(
-                    color: StradioColors.textSecondary,
+                    color: StradioColors.midnight.withValues(alpha: 0.86),
                   ).copyWith(fontSize: 10.5),
                 ),
               ),

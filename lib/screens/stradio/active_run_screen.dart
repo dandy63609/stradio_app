@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,24 +16,22 @@ import '../../services/posthog_service.dart';
 import '../../services/preferences_service.dart';
 import '../../services/recording_repository.dart';
 import '../../services/recording_service.dart';
+import '../../services/run_clock.dart';
 import '../../theme/stradio_theme.dart';
 import '../../widgets/glass_action_track.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/sensor_calibration_sheet.dart';
 import '../../widgets/sonic_ribbon_painter.dart';
+import '../../widgets/stradio_loading.dart';
 import 'post_run_summary_screen.dart';
+import 'run_recovery.dart';
 
 enum _RunStreamState { connecting, running, paused, sensorError }
 
-enum _RecoveryAction { reviewAndSave, discard }
+/// What is still loading between swipe to start and the first second.
+enum _LoadingStep { sensor, sound }
 
-Map<AlgorithmVariant, List<DetectionEvent>> _replayAllFourIsolate(
-  Map<String, Object?> payload,
-) {
-  final samples = payload['samples'] as List<SensorSample>;
-  final params = payload['params'] as AlgorithmParameters;
-  return StepDetector.replayAllFour(samples, params);
-}
+enum _LeaveChoice { keepRunning, finish, discard }
 
 /// Surface 2: Active Run Instrument (`docs/DESIGN.md` & `docs/EXPERIENCE.md`).
 ///
@@ -77,7 +74,7 @@ class ActiveRunScreen extends StatefulWidget {
 }
 
 class _ActiveRunScreenState extends State<ActiveRunScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const Duration _holdToEndDuration = Duration(milliseconds: 1500);
   static const int _healthRingCapacity = 300;
 
@@ -106,7 +103,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   double _pulseStartEnergy = 0.0;
   bool _hasStartedRun = false;
   bool _isFinishing = false;
-  bool _isFlushingCache = false;
+  bool _isAskingToLeave = false;
+  Future<void>? _cacheFlush;
+  _LoadingStep? _loadingStep;
+  ModalRoute<Object?>? _route;
   int _lastHapticBucket = -1;
 
   late Map<AlgorithmVariant, StepDetector> _detectors;
@@ -117,7 +117,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       ListQueue<SensorSample>();
   SensorSample? _latestSample;
 
-  Timer? _elapsedTimer;
+  final RunClock _runClock = RunClock();
   Timer? _stepPulseTimer;
   Timer? _holdHintTimer;
   double _activeDurationSeconds = 0.0;
@@ -166,12 +166,33 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       reverseDuration: const Duration(milliseconds: 280),
     )..addListener(_onHoldTick);
 
+    _loadingStep = widget.autoStart ? _LoadingStep.sensor : null;
+    _audioEngine.musicInterruptedNotifier.addListener(_onMusicInterruption);
+    WidgetsBinding.instance.addObserver(this);
     _foregroundService.addActionListener(_handleNotificationAction);
     _resetDetectors();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeSession();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android may close the app any time after it leaves the screen.
+    if (state == AppLifecycleState.paused && _hasStartedRun) {
+      unawaited(_flushActiveSessionCache());
+    }
+  }
+
+  void _onMusicInterruption() {
+    if (mounted) setState(() {});
   }
 
   void _resetDetectors() {
@@ -226,126 +247,31 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
   Future<void> _initializeSession() async {
     if (!mounted) return;
-    final cached = await _store.loadActiveSessionCache();
+    await offerRunRecovery(
+      context,
+      store: _store,
+      postHogService: _postHogService,
+      parameters: _detectorParams,
+      soundPackId: _audioEngine.activePackId,
+      language: widget.language,
+      userHeightCm: widget.userHeightCm,
+    );
     if (!mounted) return;
-
-    if (cached != null &&
-        (cached.samples.isNotEmpty || cached.liveStepCount > 0)) {
-      final action = await _showCrashRecoveryDialog(cached);
-      if (!mounted) return;
-      if (action == _RecoveryAction.reviewAndSave) {
-        await _openRecoveredSummary(cached);
-        if (!mounted) return;
-      } else {
-        await _store.clearActiveSessionCache();
-      }
-    }
 
     await _startSensorStream();
     if (!mounted) return;
     if (widget.autoStart && _streamState != _RunStreamState.sensorError) {
+      setState(() => _loadingStep = _LoadingStep.sound);
+      try {
+        // Music that takes too long joins in later instead of holding the run.
+        await _audioEngine.startSession().timeout(const Duration(seconds: 4));
+      } on Object catch (error) {
+        debugPrint('Starting without waiting for music: $error');
+      }
+      if (!mounted) return;
       await _startRunning();
     }
-  }
-
-  Future<_RecoveryAction?> _showCrashRecoveryDialog(
-    ActiveSessionSnapshot snapshot,
-  ) {
-    final s = StradioStrings.of(widget.language);
-    final samplesCount = snapshot.samples.length;
-    return showDialog<_RecoveryAction>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: StradioColors.surfaceCard,
-        title: Text(s.recoverRunTitle, style: StradioTypography.headingSmall()),
-        content: Text(
-          s.recoverRunBody(
-            samplesCount,
-            snapshot.activeDurationSeconds.round(),
-            stepCount: snapshot.liveStepCount,
-          ),
-          style: StradioTypography.body(),
-        ),
-        actions: [
-          TextButton(
-            key: const Key('recovery_discard_button'),
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(_RecoveryAction.discard),
-            child: Text(s.discardAction),
-          ),
-          FilledButton(
-            key: const Key('recovery_review_button'),
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(_RecoveryAction.reviewAndSave),
-            child: Text(s.reviewAndSaveAction),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openRecoveredSummary(ActiveSessionSnapshot snapshot) async {
-    final hasRaw = snapshot.samples.isNotEmpty;
-    final replay = hasRaw
-        ? (snapshot.samples.length > 500
-              ? await compute(_replayAllFourIsolate, {
-                  'samples': snapshot.samples,
-                  'params': _detectorParams,
-                })
-              : StepDetector.replayAllFour(snapshot.samples, _detectorParams))
-        : const <AlgorithmVariant, List<DetectionEvent>>{};
-    final primaryDetections = hasRaw
-        ? (replay[AlgorithmVariant.a1MidpointRaw] ?? const <DetectionEvent>[])
-        : snapshot.detections;
-    final stepCount = hasRaw
-        ? primaryDetections.length
-        : math.max(snapshot.liveStepCount, primaryDetections.length);
-    final recording = SavedRecording(
-      recordingId: snapshot.recordingId,
-      createdAt: snapshot.createdAt,
-      config: snapshot.config,
-      samples: snapshot.samples,
-      liveStepCount: stepCount,
-      replayDetections: hasRaw
-          ? {
-              ThresholdAlgorithm.adaptiveMidpoint: primaryDetections,
-              ThresholdAlgorithm.meanStd:
-                  replay[AlgorithmVariant.b1MeanSdRaw] ?? const [],
-            }
-          : const {},
-      replayVariantDetections: replay,
-      summaryDurationSeconds: snapshot.activeDurationSeconds,
-      targetBpm: snapshot.targetBpm,
-      includeRawSamples: hasRaw,
-    );
-    final metrics = RunMetricsCalculator.computeSummary(
-      detections: primaryDetections,
-      samples: snapshot.samples,
-      activity: snapshot.config.activity,
-      activeDurationSeconds: snapshot.activeDurationSeconds,
-      targetBpm: snapshot.targetBpm,
-      heightCm: widget.userHeightCm,
-      overrideStepCount: stepCount,
-    );
-    final health = RunMetricsCalculator.analyzeSensorHealth(
-      samples: snapshot.samples,
-    );
-
-    if (!mounted) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => PostRunSummaryScreen(
-          recording: recording,
-          metrics: metrics,
-          sensorHealth: health,
-          store: _store,
-          postHogService: _postHogService,
-          soundPackId: _audioEngine.activePackId,
-          language: widget.language,
-        ),
-      ),
-    );
+    if (mounted) setState(() => _loadingStep = null);
   }
 
   Future<void> _startSensorStream() async {
@@ -406,13 +332,13 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   }
 
   void _startElapsedTicker() {
-    _elapsedTimer?.cancel();
-    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _runClock.start((secondsPassed) {
       if (!mounted || _streamState != _RunStreamState.running) return;
-      setState(() => _activeDurationSeconds += 1.0);
+      final before = _activeDurationSeconds ~/ 10;
+      setState(() => _activeDurationSeconds += secondsPassed);
       _audioEngine.updateCadence(_currentLiveCadenceSpm());
       _syncForegroundNotification(isRunning: true);
-      if (_activeDurationSeconds.round() % 10 == 0) {
+      if (_activeDurationSeconds ~/ 10 > before) {
         unawaited(_flushActiveSessionCache());
       }
     });
@@ -430,9 +356,22 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   }
 
   Future<void> _flushActiveSessionCache() async {
-    if (_isFlushingCache) return;
+    if (_cacheFlush != null || _isFinishing) return;
     if (_activeSamples.isEmpty && _primaryDetections.isEmpty) return;
-    _isFlushingCache = true;
+    final flush = _writeSessionCache();
+    _cacheFlush = flush;
+    await flush;
+    _cacheFlush = null;
+  }
+
+  /// Waits for a write in progress first. Otherwise it could land afterwards
+  /// and offer to recover a run that is already saved or discarded.
+  Future<void> _clearSessionCache() async {
+    await _cacheFlush;
+    await _store.clearActiveSessionCache();
+  }
+
+  Future<void> _writeSessionCache() async {
     try {
       final cachedDetections =
           (_isDeveloperMode || _primaryDetections.length <= 60)
@@ -449,8 +388,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         targetBpm: _labSettings.targetBpm,
       );
       await _store.saveActiveSessionCache(snapshot);
-    } finally {
-      _isFlushingCache = false;
+    } on Object catch (error) {
+      debugPrint('Could not back up the run: $error');
     }
   }
 
@@ -612,10 +551,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     _syncRibbonAnimation();
     _startElapsedTicker();
 
-    if (_audioEngine.isSessionActive) {
-      unawaited(_audioEngine.resumeSession());
-    } else {
+    if (!_audioEngine.isSessionActive) {
       unawaited(_audioEngine.startSession());
+    } else if (_audioEngine.isPaused) {
+      unawaited(_audioEngine.resumeSession());
     }
 
     unawaited(_foregroundService.requestNotificationPermission());
@@ -653,6 +592,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   }
 
   Future<void> _pauseRunning() async {
+    _runClock.stop();
     unawaited(_flushActiveSessionCache());
     setState(() => _streamState = _RunStreamState.paused);
     _syncRibbonAnimation();
@@ -669,6 +609,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   }
 
   Future<void> _togglePauseResume() async {
+    if (_isFinishing || _loadingStep != null) return;
     HapticFeedback.selectionClick();
     if (_streamState == _RunStreamState.running) {
       await _pauseRunning();
@@ -734,15 +675,97 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     }
   }
 
-  Future<void> _finishRun() async {
-    if (_isFinishing) return;
+  void _stopEverything() {
     _isFinishing = true;
-    _elapsedTimer?.cancel();
+    _runClock.stop();
     _ribbonController.stop();
     _continuousWaveController.stop();
     unawaited(_recordingService.stop());
     unawaited(_audioEngine.stopSession());
     unawaited(_foregroundService.stopWorkoutService());
+  }
+
+  /// Closes a dialog or sheet that is still open above the run.
+  void _closeOverlays() {
+    final route = _route;
+    if (route == null || route.isCurrent || !route.isActive) return;
+    Navigator.of(context).popUntil((r) => r == route);
+  }
+
+  Future<void> _confirmLeave() async {
+    if (_isAskingToLeave || _isFinishing) return;
+    _isAskingToLeave = true;
+    final choice = await _showLeaveDialog();
+    _isAskingToLeave = false;
+    if (!mounted || _isFinishing) return;
+    switch (choice) {
+      case _LeaveChoice.finish:
+        await _finishRun();
+      case _LeaveChoice.discard:
+        await _discardRun();
+      case _LeaveChoice.keepRunning || null:
+        break;
+    }
+  }
+
+  Future<_LeaveChoice?> _showLeaveDialog() {
+    final s = StradioStrings.of(widget.language);
+    return showDialog<_LeaveChoice>(
+      context: context,
+      builder: (dialogContext) {
+        void choose(_LeaveChoice choice) =>
+            Navigator.of(dialogContext).pop(choice);
+        return AlertDialog(
+          key: const Key('leave_run_dialog'),
+          backgroundColor: StradioColors.surfaceCard,
+          title: Text(s.leaveRunTitle, style: StradioTypography.headingSmall()),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(s.leaveRunBody, style: StradioTypography.body()),
+                const SizedBox(height: 20),
+                FilledButton(
+                  key: const Key('leave_run_keep_button'),
+                  onPressed: () => choose(_LeaveChoice.keepRunning),
+                  child: Text(s.keepRunningAction),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  key: const Key('leave_run_finish_button'),
+                  onPressed: () => choose(_LeaveChoice.finish),
+                  child: Text(s.finishAndSaveAction),
+                ),
+                const SizedBox(height: 4),
+                TextButton(
+                  key: const Key('leave_run_discard_button'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: StradioColors.textAccentDeep,
+                  ),
+                  onPressed: () => choose(_LeaveChoice.discard),
+                  child: Text(s.discardRunAction),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _discardRun() async {
+    _stopEverything();
+    await _clearSessionCache();
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop();
+  }
+
+  Future<void> _finishRun() async {
+    if (_isFinishing) return;
+    _stopEverything();
+    _closeOverlays();
 
     final hasRaw = _isDeveloperMode && _activeSamples.isNotEmpty;
     final samplesCopy = hasRaw
@@ -751,14 +774,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     final healthSamples = hasRaw
         ? samplesCopy
         : List<SensorSample>.of(_recentHealthSamples);
-    final replay = hasRaw
-        ? (samplesCopy.length > 500
-              ? await compute(_replayAllFourIsolate, {
-                  'samples': samplesCopy,
-                  'params': _detectorParams,
-                })
-              : StepDetector.replayAllFour(samplesCopy, _detectorParams))
-        : const <AlgorithmVariant, List<DetectionEvent>>{};
+    final replay = await replayAllFour(samplesCopy, _detectorParams);
     final recording = SavedRecording(
       recordingId: _recordingId,
       createdAt: DateTime.now(),
@@ -798,7 +814,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     var savedOk = false;
     try {
       await _store.save(recording.toSummaryOnly());
-      await _store.clearActiveSessionCache();
+      await _clearSessionCache();
       savedOk = true;
     } on Object catch (error) {
       debugPrint(
@@ -1039,7 +1055,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
   @override
   void dispose() {
-    _elapsedTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _audioEngine.musicInterruptedNotifier.removeListener(_onMusicInterruption);
+    _runClock.stop();
     _stepPulseTimer?.cancel();
     _holdHintTimer?.cancel();
     _ribbonController.dispose();
@@ -1066,6 +1084,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     final isRunning = _streamState == _RunStreamState.running;
     final isPaused = _streamState == _RunStreamState.paused;
     final isSensorError = _streamState == _RunStreamState.sensorError;
+    final isMusicPaused = isRunning && _audioEngine.isMusicInterrupted;
     final allowDialSimulate = isSensorError || _isDeveloperMode;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
@@ -1086,10 +1105,16 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
     final (statusText, statusDotColor) = switch (_streamState) {
       _RunStreamState.running => (
-        hasCadence
+        isMusicPaused
+            ? s.musicPausedHint
+            : hasCadence
             ? 'ACTIVE • ${_audioEngine.activePack.title.toUpperCase()}'
             : (isId ? 'IDLE • MULAI MELANGKAH' : 'IDLE • TAKE A STEP'),
-        hasCadence ? StradioColors.sonicCoral : StradioColors.textSecondary,
+        isMusicPaused
+            ? StradioColors.statusPaused
+            : hasCadence
+            ? StradioColors.sonicCoral
+            : StradioColors.textSecondary,
       ),
       _RunStreamState.paused => (
         s.pausedLabel.toUpperCase(),
@@ -1116,7 +1141,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       _RunStreamState.sensorError => s.standbyLabel,
     };
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: StradioColors.warmIvory,
       body: SafeArea(
         child: Center(
@@ -1404,45 +1429,45 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
                 // 4. Center Status Pill (tappable to simulate ONLY when sensor unavailable / Dev Mode)
                 Center(
-                  child: Material(
-                    color: StradioColors.surfaceCard.withValues(alpha: 0.85),
+                  child: GlassSurface.inset(
                     borderRadius: BorderRadius.circular(StradioRadii.full),
-                    child: InkWell(
-                      key: isSensorError
-                          ? const Key('simulate_stride_banner_button')
-                          : const Key('active_run_status_pill'),
-                      borderRadius: BorderRadius.circular(StradioRadii.full),
-                      onTap: allowDialSimulate ? _simulateSingleStride : null,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            StradioRadii.full,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        key: isSensorError
+                            ? const Key('simulate_stride_banner_button')
+                            : const Key('active_run_status_pill'),
+                        borderRadius: BorderRadius.circular(StradioRadii.full),
+                        onTap: isMusicPaused
+                            ? _audioEngine.resumeMusic
+                            : allowDialSimulate
+                            ? _simulateSingleStride
+                            : null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
                           ),
-                          border: Border.all(color: StradioColors.borderSubtle),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: statusDotColor,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: statusDotColor,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 7),
-                            Text(
-                              statusText,
-                              style: StradioTypography.microCap(
-                                color: StradioColors.textSecondary,
-                              ).copyWith(fontSize: 10),
-                            ),
-                          ],
+                              const SizedBox(width: 7),
+                              Text(
+                                statusText,
+                                style: StradioTypography.microCap(
+                                  color: StradioColors.textSecondary,
+                                ).copyWith(fontSize: 10),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1525,6 +1550,41 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
             ),
           ),
         ),
+      ),
+    );
+
+    return PopScope(
+      canPop: !_hasStartedRun || _isFinishing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_confirmLeave());
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          page,
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: _loadingStep == null,
+              child: AnimatedSwitcher(
+                duration: Duration.zero,
+                reverseDuration: const Duration(milliseconds: 280),
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: _loadingStep == null
+                    ? const SizedBox.shrink()
+                    : RunLoadingView(
+                        key: const Key('run_loading_view'),
+                        title: s.runLoadingTitle,
+                        detail: _loadingStep == _LoadingStep.sensor
+                            ? s.runLoadingSensor
+                            : s.runLoadingSound,
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

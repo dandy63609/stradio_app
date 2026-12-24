@@ -109,17 +109,46 @@ class StradioStringsId extends StradioStrings {
   String get soundPackSheetTitle => 'Paket Suara';
 
   @override
-  String get soundPackSheetSubtitle =>
-      'Ganti langsung tanpa memutus sesi lari';
+  String get soundPackSheetSubtitle => 'Ganti langsung tanpa memutus sesi lari';
+
+  @override
+  String get leaveRunTitle => 'Tinggalkan lari ini?';
+
+  @override
+  String get leaveRunBody => 'Larimu masih direkam.';
+
+  @override
+  String get keepRunningAction => 'Lanjut lari';
+
+  @override
+  String get finishAndSaveAction => 'Selesai dan simpan';
+
+  @override
+  String get discardRunAction => 'Buang lari ini';
+
+  @override
+  String get runLoadingTitle => 'Mencari ritmemu';
+
+  @override
+  String get runLoadingSensor => 'Mengecek sensor gerak';
+
+  @override
+  String get runLoadingSound => 'Memuat musikmu';
+
+  @override
+  String get musicPausedHint => 'MUSIK BERHENTI • KETUK UNTUK PUTAR';
 
   @override
   String get recoverRunTitle => 'Pulihkan sesi belum selesai?';
 
   @override
-  String recoverRunBody(int sampleCount, int durationSeconds, {int stepCount = 0}) =>
-      sampleCount > 0
-          ? 'Ditemukan sesi belum tersimpan dengan $sampleCount sampel sensor ($durationSeconds dtk).'
-          : 'Ditemukan sesi belum tersimpan dengan $stepCount langkah ($durationSeconds dtk).';
+  String recoverRunBody(
+    int sampleCount,
+    int durationSeconds, {
+    int stepCount = 0,
+  }) => sampleCount > 0
+      ? 'Ditemukan sesi belum tersimpan dengan $sampleCount sampel sensor ($durationSeconds dtk).'
+      : 'Ditemukan sesi belum tersimpan dengan $stepCount langkah ($durationSeconds dtk).';
 
   @override
   String get discardAction => 'Buang';

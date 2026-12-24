@@ -58,13 +58,13 @@ dev_dependencies:
   flutter_native_splash: ^2.4.4
 
 flutter_native_splash:
-  color: "#FFFFFF"
+  color: "#F5F0E8"
   image: assets/images/stradio-splash-icon.png
   android_gravity: center
   android_12:
-    color: "#FFFFFF"
+    color: "#F5F0E8"
     image: assets/images/stradio-splash-icon.png
-    icon_background_color: "#FFFFFF"
+    icon_background_color: "#F5F0E8"
   web: false
 
 # For information on the generic Dart part of this file, see the

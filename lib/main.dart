@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'models/experiment_models.dart';
 import 'models/sound_pack.dart';
 import 'screens/stradio/pre_run_ignition_screen.dart';
 import 'services/audio_engine_service.dart';
+import 'services/error_reporter.dart';
 import 'services/foreground_notification_service.dart';
 import 'services/posthog_service.dart';
 import 'services/preferences_service.dart';
@@ -15,33 +17,40 @@ import 'theme/stradio_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await StradioPreferencesService.init();
 
-  final cachedApiKey = StradioPreferencesService.getPostHogApiKey();
-  final resolvedApiKey =
-      (cachedApiKey != null && cachedApiKey.trim().isNotEmpty)
-      ? cachedApiKey.trim()
-      : null;
+  // The app must open even if the phone cannot read the saved settings.
+  String? installId;
+  try {
+    await StradioPreferencesService.init().timeout(const Duration(seconds: 3));
+    installId = await StradioPreferencesService.getOrCreateAnalyticsInstallId();
+  } on Object catch (error) {
+    debugPrint('Opening with default settings: $error');
+  }
+
+  final cachedApiKey = StradioPreferencesService.getPostHogApiKey()?.trim();
   final initialProfile = StradioPreferencesService.loadUserProfile();
   final labSettings = StradioPreferencesService.loadLabSettings();
   final postHogService = PostHogTelemetryService(
-    apiKey: resolvedApiKey,
-    installId: await StradioPreferencesService.getOrCreateAnalyticsInstallId(),
+    apiKey: cachedApiKey == null || cachedApiKey.isEmpty ? null : cachedApiKey,
+    installId: installId,
     enabled: initialProfile.analyticsEnabled,
   );
+  StradioErrorReporter(
+    postHogService,
+    distinctId: labSettings.participantId,
+  ).install();
   unawaited(
     postHogService.captureAppOpened(
       distinctId: labSettings.participantId,
       developerOverlayEnabled: initialProfile.developerModeEnabled,
     ),
   );
-  final initialPackId = StradioPreferencesService.loadActiveSoundPackId();
 
   runApp(
     StradioApp(
       postHogService: postHogService,
       initialUserProfile: initialProfile,
-      initialSoundPackId: initialPackId,
+      initialSoundPackId: StradioPreferencesService.loadActiveSoundPackId(),
     ),
   );
 }
@@ -62,6 +71,7 @@ class StradioApp extends StatelessWidget {
     this.initialUserProfile,
     this.initialSoundPackId,
     this.showFirstLaunchModal,
+    this.showIntro = true,
   });
 
   final RecordingStore? store;
@@ -72,6 +82,7 @@ class StradioApp extends StatelessWidget {
   final StradioUserProfile? initialUserProfile;
   final SoundPackId? initialSoundPackId;
   final bool? showFirstLaunchModal;
+  final bool showIntro;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +90,16 @@ class StradioApp extends StatelessWidget {
       title: 'Stradio',
       debugShowCheckedModeBanner: false,
       theme: StradioTheme.daylightTheme,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+        ),
+        // Larger system text is respected up to the size the screens can hold.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.4,
+          child: child!,
+        ),
+      ),
       home: PreRunIgnitionScreen(
         store: store,
         recordingService: recordingService,
@@ -88,6 +109,7 @@ class StradioApp extends StatelessWidget {
         initialProfile: initialUserProfile,
         initialSoundPackId: initialSoundPackId,
         showFirstLaunchModal: showFirstLaunchModal,
+        showIntro: showIntro,
       ),
     );
   }

@@ -77,8 +77,21 @@ abstract class StradioStrings {
   String get simulateStrideAction;
   String get soundPackSheetTitle;
   String get soundPackSheetSubtitle;
+  String get leaveRunTitle;
+  String get leaveRunBody;
+  String get keepRunningAction;
+  String get finishAndSaveAction;
+  String get discardRunAction;
+  String get runLoadingTitle;
+  String get runLoadingSensor;
+  String get runLoadingSound;
+  String get musicPausedHint;
   String get recoverRunTitle;
-  String recoverRunBody(int sampleCount, int durationSeconds, {int stepCount = 0});
+  String recoverRunBody(
+    int sampleCount,
+    int durationSeconds, {
+    int stepCount = 0,
+  });
   String get discardAction;
   String get reviewAndSaveAction;
 
