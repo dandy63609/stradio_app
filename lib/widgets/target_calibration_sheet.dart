@@ -177,7 +177,11 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                             isId
                                 ? 'Target pace & kecocokan ritme audio'
                                 : 'Target pacing & audio rhythm compatibility',
-                            style: StradioTypography.metricLabel(),
+                            style: StradioTypography.metricLabel(
+                              color: StradioColors.midnight.withValues(
+                                alpha: 0.78,
+                              ),
+                            ),
                           ),
                         ],
                       ),

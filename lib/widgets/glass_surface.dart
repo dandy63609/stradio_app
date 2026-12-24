@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../theme/stradio_theme.dart';
 
@@ -17,6 +18,9 @@ enum GlassBackdrop {
 }
 
 /// The one glass material used across STRADIO (values from the HTML preview).
+///
+/// Built like a thick slab: a bevelled edge that bends the photo behind it,
+/// light from the top left, and a tinted shadow underneath.
 ///
 /// It never uses `BackdropFilter`: a live blur is recomputed on every frame in
 /// which anything on screen moves. The panel is drawn once and then reused.
@@ -105,20 +109,35 @@ mixin _FrostImage<T extends StatefulWidget> on State<T> {
 
 /// Draws [image] where the sharp photo sits on the home screen (BoxFit.cover,
 /// aligned to the top centre), given the on-screen position of [bounds].
+///
+/// [bend] magnifies the photo around the middle of [bounds], so that its edges
+/// show what lies that many pixels further in, as the rim of a lens does.
 void _paintFrost(
   Canvas canvas,
   ui.Image? image,
   Rect bounds,
   Offset onScreen,
-  Size screen,
-) {
-  canvas.drawRect(bounds, Paint()..color = const Color(0xFFEFE9DF));
-  if (image == null) return;
+  Size screen, {
+  double bend = 0,
+}) {
+  if (image == null) {
+    canvas.drawRect(bounds, Paint()..color = const Color(0xFFEFE9DF));
+    return;
+  }
   const maxPhotoWidth = 480.0; // Width of the home screen column.
   final scale = math.max(
     math.min(screen.width, maxPhotoWidth) / image.width,
     screen.height / image.height,
   );
+  if (bend > 0) {
+    // At most half way in, or small buttons would show a single colour.
+    final x = 1 / (1 - math.min(bend / bounds.width, 0.25) * 2);
+    final y = 1 / (1 - math.min(bend / bounds.height, 0.25) * 2);
+    canvas
+      ..translate(bounds.center.dx, bounds.center.dy)
+      ..scale(x, y)
+      ..translate(-bounds.center.dx, -bounds.center.dy);
+  }
   canvas.drawImageRect(
     image,
     Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
@@ -238,106 +257,129 @@ class _GlassPanelPaint extends SingleChildRenderObjectWidget {
   ) => renderObject.look = look;
 }
 
-/// Renders shadow, fill and rim into one picture the first time, then reuses
-/// that picture. Soft shadows and edge glows are expensive, and without this
-/// they would be recomputed on every frame of any animation on screen.
+/// Draws the whole panel into one picture and then reuses it. Soft shadows and
+/// bent edges are expensive, and without this they would be recomputed on every
+/// frame of any animation on screen.
 ///
-/// The frosted photo depends on where the panel is, so it is drawn separately
-/// underneath. That is one small image, which stays cheap while a sheet slides.
+/// The frosted photo depends on where the panel is. While a sheet slides, only
+/// the photo is redrawn under a ready-made picture of everything else. Once the
+/// panel rests, both are merged.
 class _RenderGlassPanel extends RenderProxyBox {
   _RenderGlassPanel(this._look);
 
-  static const double _shadowRoom = 48;
+  static const double _shadowRoom = 56;
+  static const double _tileShadowRoom = 20;
 
   _GlassLook _look;
   set look(_GlassLook value) {
     if (_look == value) return;
     _look = value;
-    _dropCache();
+    _dropPictures();
     markNeedsPaint();
   }
 
-  ui.Image? _cache;
-  Size? _cachedSize;
+  /// Everything except the photo.
+  ui.Image? _material;
 
-  double get _room => _look.elevated ? _shadowRoom : 0;
+  /// Photo and material together, valid at [_mergedAt].
+  ui.Image? _merged;
+  Offset? _mergedAt;
+  Offset? _lastPosition;
+  Size? _drawnSize;
 
-  void _dropCache() {
-    _cache?.dispose();
-    _cache = null;
+  double get _room => _look.elevated
+      ? _shadowRoom
+      : _look.inset
+      ? _tileShadowRoom
+      : 0;
+
+  /// Width of the rounded edge. Small buttons get a thinner one.
+  double get _edge => (size.shortestSide * 0.12).clamp(4.0, 11.0);
+
+  void _dropPictures() {
+    _material?.dispose();
+    _merged?.dispose();
+    _material = null;
+    _merged = null;
+    _mergedAt = null;
   }
 
   @override
   void dispose() {
-    _dropCache();
+    _dropPictures();
     super.dispose();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!size.isEmpty) {
-      if (_cache == null || _cachedSize != size) {
-        _dropCache();
-        _cache = _render();
-        _cachedSize = size;
+      if (_drawnSize != size) {
+        _dropPictures();
+        _drawnSize = size;
       }
-      if (_look.frost) {
-        final bounds = offset & size;
-        context.canvas
-          ..save()
-          ..clipRRect(_look.radius.toRRect(bounds));
-        _paintFrost(
-          context.canvas,
-          _look.image,
-          bounds,
-          localToGlobal(Offset.zero),
-          _look.screen,
-        );
-        context.canvas.restore();
-      }
-      final image = _cache!;
-      context.canvas.drawImageRect(
-        image,
-        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-        Rect.fromLTWH(
-          offset.dx - _room,
-          offset.dy - _room,
-          image.width / _look.pixelRatio,
-          image.height / _look.pixelRatio,
-        ),
-        Paint()..filterQuality = FilterQuality.low,
-      );
+      _paintPanel(context.canvas, offset);
     }
     super.paint(context, offset);
   }
 
-  ui.Image _render() {
+  void _paintPanel(Canvas canvas, Offset offset) {
+    if (!_look.frost) {
+      _drawPicture(canvas, _material ??= _record(_paintMaterial), offset);
+      return;
+    }
+
+    final position = localToGlobal(Offset.zero);
+    final resting = position == _lastPosition;
+    _lastPosition = position;
+
+    if (_merged != null && _mergedAt != position) {
+      _merged!.dispose();
+      _merged = null;
+    }
+    if (_merged == null && resting) {
+      _merged = _record((canvas) {
+        _paintPhoto(canvas, Offset.zero & size, position, bendSteps: 24);
+        _paintMaterial(canvas);
+      });
+      _mergedAt = position;
+      _material?.dispose();
+      _material = null;
+    }
+    if (_merged != null) {
+      _drawPicture(canvas, _merged!, offset);
+      return;
+    }
+
+    _paintPhoto(canvas, offset & size, position, bendSteps: 2);
+    _drawPicture(canvas, _material ??= _record(_paintMaterial), offset);
+    // Look again next frame, and merge if the panel has stopped moving.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (attached) markNeedsPaint();
+    });
+  }
+
+  void _drawPicture(Canvas canvas, ui.Image picture, Offset offset) {
+    canvas.drawImageRect(
+      picture,
+      Offset.zero & Size(picture.width.toDouble(), picture.height.toDouble()),
+      Rect.fromLTWH(
+        offset.dx - _room,
+        offset.dy - _room,
+        picture.width / _look.pixelRatio,
+        picture.height / _look.pixelRatio,
+      ),
+      Paint()..filterQuality = FilterQuality.low,
+    );
+  }
+
+  ui.Image _record(void Function(Canvas canvas) draw) {
     final ratio = _look.pixelRatio;
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..scale(ratio)
-      ..translate(_room, _room);
-    final rect = Offset.zero & size;
-    final shape = _look.radius.toRRect(rect);
-
-    if (_look.elevated) _paintShadow(canvas, shape);
-    canvas
-      ..save()
-      ..clipRRect(shape);
-    if (!_look.frost && !_look.inset) {
-      canvas.drawRect(rect, Paint()..color = StradioColors.warmIvory);
-    }
-    _paintFill(canvas, rect);
-    _paintTopLight(canvas, rect, shape);
-    canvas.restore();
-    canvas.drawRRect(
-      shape.deflate(0.6),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = Colors.white.withValues(alpha: 0.77),
+    draw(
+      Canvas(recorder)
+        ..scale(ratio)
+        ..translate(_room, _room),
     );
-
     final picture = recorder.endRecording();
     final image = picture.toImageSync(
       ((size.width + _room * 2) * ratio).ceil(),
@@ -347,8 +389,51 @@ class _RenderGlassPanel extends RenderProxyBox {
     return image;
   }
 
-  /// Kept outside the shape so it never shows through the glass.
+  /// The blurred photo, bent more and more towards the edge.
+  void _paintPhoto(
+    Canvas canvas,
+    Rect bounds,
+    Offset position, {
+    required int bendSteps,
+  }) {
+    final shape = _look.radius.toRRect(bounds);
+    for (var step = 0; step <= bendSteps; step++) {
+      final depth = step / bendSteps;
+      canvas
+        ..save()
+        ..clipRRect(shape.deflate(_edge * depth));
+      _paintFrost(
+        canvas,
+        _look.image,
+        bounds,
+        position,
+        _look.screen,
+        bend: 72 * math.pow(1 - depth, 2).toDouble(),
+      );
+      canvas.restore();
+    }
+  }
+
+  void _paintMaterial(Canvas canvas) {
+    final rect = Offset.zero & size;
+    final shape = _look.radius.toRRect(rect);
+    if (_look.elevated || _look.inset) _paintShadow(canvas, shape);
+    canvas
+      ..save()
+      ..clipRRect(shape);
+    if (!_look.frost && !_look.inset) {
+      canvas.drawRect(rect, Paint()..color = StradioColors.warmIvory);
+    }
+    _paintBody(canvas, rect);
+    if (!_look.inset) _paintEdgeLight(canvas, rect, shape);
+    canvas.restore();
+    _paintRim(canvas, rect, shape);
+  }
+
+  /// Kept outside the shape so it never shows through the glass. Tinted plum,
+  /// because a grey shadow makes the glass look dusty.
   void _paintShadow(Canvas canvas, RRect shape) {
+    const tint = Color(0xFF2B2348);
     canvas
       ..save()
       ..clipPath(
@@ -358,54 +443,116 @@ class _RenderGlassPanel extends RenderProxyBox {
           ..addRRect(shape),
       )
       ..drawRRect(
-        shape.deflate(6).shift(const Offset(0, 16)),
+        _look.inset
+            ? shape.deflate(5).shift(const Offset(0, 7))
+            : shape.deflate(8).shift(const Offset(0, 20)),
         Paint()
-          ..color = StradioColors.midnight.withValues(alpha: 0.16)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+          ..color = tint.withValues(alpha: _look.inset ? 0.13 : 0.24)
+          ..maskFilter = MaskFilter.blur(
+            BlurStyle.normal,
+            _look.inset ? 5 : 15,
+          ),
       )
       ..drawRRect(
-        shape.shift(const Offset(0, 3)),
+        shape.shift(const Offset(0, 2)),
         Paint()
-          ..color = StradioColors.midnight.withValues(alpha: 0.07)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+          ..color = tint.withValues(alpha: _look.inset ? 0.05 : 0.14)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
       )
       ..restore();
   }
 
-  void _paintFill(Canvas canvas, Rect rect) {
-    final fill = _look.inset
-        ? const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            stops: [0, 0.55, 1],
-            colors: [Color(0x80FFFEFA), Color(0x4DF9F6F0), Color(0x6BFAF7F2)],
-          )
-        : const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            stops: [0, 0.46, 1],
-            colors: [Color(0x7AFFFCF7), Color(0x42F5F0E8), Color(0x8AF5F0E8)],
-          );
-    canvas.drawRect(rect, Paint()..shader = fill.createShader(rect));
-    if (_look.inset) return;
-    const sheen = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      stops: [0, 0.24, 0.48],
-      colors: [Color(0x70FFFFFF), Color(0x1AFFFFFF), Color(0x00FFFFFF)],
+  void _paintBody(Canvas canvas, Rect rect) {
+    void wash(Gradient gradient) =>
+        canvas.drawRect(rect, Paint()..shader = gradient.createShader(rect));
+    const begin = Alignment.topLeft;
+    const end = Alignment.bottomRight;
+
+    if (_look.inset) {
+      wash(
+        const LinearGradient(
+          begin: begin,
+          end: end,
+          stops: [0, 0.5, 1],
+          colors: [Color(0x99FFFEFB), Color(0x52FBF8F4), Color(0x70FAF7F2)],
+        ),
+      );
+      return;
+    }
+    wash(
+      const LinearGradient(
+        begin: begin,
+        end: end,
+        stops: [0, 0.42, 1],
+        colors: [Color(0x7AFFFDF9), Color(0x4AF7F2EB), Color(0x7AF7F2EB)],
+      ),
     );
-    canvas.drawRect(rect, Paint()..shader = sheen.createShader(rect));
+    // A breath of violet and rose, as light splits inside thick glass.
+    wash(
+      const LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        stops: [0, 0.34, 0.66, 1],
+        colors: [
+          Color(0x1CA995DB),
+          Color(0x00A995DB),
+          Color(0x00E9A9B8),
+          Color(0x12E9A9B8),
+        ],
+      ),
+    );
   }
 
-  void _paintTopLight(Canvas canvas, Rect rect, RRect shape) {
+  /// Light caught inside the rounded edge. It fades inwards, strongest at the
+  /// top left and, reflected, at the bottom right.
+  void _paintEdgeLight(Canvas canvas, Rect rect, RRect shape) {
     canvas.drawPath(
       Path()
         ..fillType = PathFillType.evenOdd
-        ..addRect(rect.inflate(20))
-        ..addRRect(shape.deflate(1.2).shift(const Offset(0, 1.5))),
+        ..addRect(rect.inflate(_edge * 3))
+        ..addRRect(shape),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1),
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, _edge * 0.32)
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0, 0.3, 0.68, 1],
+          colors: [
+            Color(0xFFFFFFFF),
+            Color(0x85FFFFFF),
+            Color(0x1FFFFFFF),
+            Color(0xF2FFFFFF),
+          ],
+        ).createShader(rect),
     );
+  }
+
+  /// Sharp outline: a hairline of light on top of a hairline of shade.
+  void _paintRim(Canvas canvas, Rect rect, RRect shape) {
+    canvas
+      ..drawRRect(
+        shape.inflate(0.3),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.6
+          ..color = Color(_look.inset ? 0x142B2348 : 0x242B2348),
+      )
+      ..drawRRect(
+        shape.deflate(0.6),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: [0, 0.32, 0.6, 1],
+            colors: [
+              Color(0xFFFFFFFF),
+              Color(0xCCFFFFFF),
+              Color(0x73FFFFFF),
+              Color(0xF2FFFFFF),
+            ],
+          ).createShader(rect),
+      );
   }
 }

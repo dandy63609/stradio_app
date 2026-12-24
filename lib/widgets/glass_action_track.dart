@@ -38,18 +38,15 @@ class GlassActionTrack extends StatelessWidget {
     gradient: const LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF262635), Color(0xFF14141D)],
-    ),
-    border: Border.all(
-      color: Colors.white.withValues(alpha: 0.24),
-      width: 1.25,
+      stops: [0, 0.55, 1],
+      colors: [Color(0xFF302E45), Color(0xFF191923), Color(0xFF211D35)],
     ),
     boxShadow: [
       BoxShadow(
-        color: const Color(0xFF0F0F16).withValues(alpha: 0.34),
-        blurRadius: 28,
+        color: const Color(0xFF17122B).withValues(alpha: 0.42),
+        blurRadius: 24,
         spreadRadius: -6,
-        offset: const Offset(0, 14),
+        offset: const Offset(0, 12),
       ),
     ],
   );
@@ -72,60 +69,67 @@ class GlassActionTrack extends StatelessWidget {
       height: height,
       child: DecoratedBox(
         decoration: _trackDecoration,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final travel = travelFor(constraints.maxWidth);
-            final thumb = _GlassThumb(icon: icon, bright: brightThumb);
-            return RepaintBoundary(
-              child: AnimatedBuilder(
-                animation: progress,
-                child: thumb,
-                builder: (context, child) {
-                  final p = progress.value.clamp(0.0, 1.0);
-                  final thumbLeft = inset + travel * p;
-                  // Gone before the thumb reaches the middle of the text.
-                  final textAlpha = (1.0 - p * 2.4).clamp(0.0, 1.0);
-                  return CustomPaint(
-                    painter: _GlassTrailPainter(thumbLeft: thumbLeft),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: thumbSize + inset * 2,
-                          ),
-                          child: Text(
-                            labelBuilder(p),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: _labelStyle.copyWith(
-                              color: StradioColors.textOnDark.withValues(
-                                alpha: textAlpha,
-                              ),
+        child: CustomPaint(
+          painter: const SmokedGlassLight(),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final travel = travelFor(constraints.maxWidth);
+              final thumb = _GlassThumb(icon: icon, bright: brightThumb);
+              return RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: progress,
+                  child: thumb,
+                  builder: (context, child) {
+                    final p = progress.value.clamp(0.0, 1.0);
+                    final thumbLeft = inset + travel * p;
+                    // Gone before the thumb reaches the middle of the text.
+                    final textAlpha = (1.0 - p * 2.4).clamp(0.0, 1.0);
+                    return CustomPaint(
+                      painter: _GlassTrailPainter(thumbLeft: thumbLeft),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: thumbSize + inset * 2,
                             ),
-                          ),
-                        ),
-                        if (trailingHint != null)
-                          Positioned(
-                            right: 18,
                             child: Text(
-                              trailingHint!,
-                              style: StradioTypography.metricLabel(
+                              labelBuilder(p),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: _labelStyle.copyWith(
                                 color: StradioColors.textOnDark.withValues(
-                                  alpha: 0.7 * textAlpha,
+                                  alpha: textAlpha,
                                 ),
                               ),
                             ),
                           ),
-                        Positioned(left: thumbLeft, top: inset, child: child!),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            );
-          },
+                          if (trailingHint != null)
+                            Positioned(
+                              right: 18,
+                              child: Text(
+                                trailingHint!,
+                                style: StradioTypography.metricLabel(
+                                  color: StradioColors.textOnDark.withValues(
+                                    alpha: 0.7 * textAlpha,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            left: thumbLeft,
+                            top: inset,
+                            child: child!,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -242,6 +246,57 @@ class _SwipeToConfirmState extends State<SwipeToConfirm>
   }
 }
 
+/// Light on dark smoked glass with fully round ends: a sharp rim, a soft sheen
+/// from above and a faint violet reflection along the bottom.
+class SmokedGlassLight extends CustomPainter {
+  const SmokedGlassLight();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(size.height / 2),
+    );
+    canvas
+      ..drawRRect(
+        shape,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0, 0.46, 0.62, 1],
+            colors: [
+              Color(0x21FFFFFF),
+              Color(0x05FFFFFF),
+              Color(0x00A995DB),
+              Color(0x24A995DB),
+            ],
+          ).createShader(rect),
+      )
+      ..drawRRect(
+        shape.deflate(0.6),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: [0, 0.35, 0.7, 1],
+            colors: [
+              Color(0xB3FFFFFF),
+              Color(0x4DFFFFFF),
+              Color(0x1FFFFFFF),
+              Color(0x80C9BCEB),
+            ],
+          ).createShader(rect),
+      );
+  }
+
+  @override
+  bool shouldRepaint(SmokedGlassLight old) => false;
+}
+
 class _GlassThumb extends StatelessWidget {
   const _GlassThumb({required this.icon, required this.bright});
 
@@ -250,30 +305,76 @@ class _GlassThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: GlassActionTrack.thumbSize,
-      height: GlassActionTrack.thumbSize,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: bright ? StradioColors.surfaceCard : null,
-        gradient: bright
-            ? null
-            : const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0x80F5F0E8), Color(0x33F5F0E8)],
-              ),
-        border: Border.all(
-          color: StradioColors.warmIvory.withValues(alpha: bright ? 0.9 : 0.5),
+    return SizedBox.square(
+      dimension: GlassActionTrack.thumbSize,
+      child: CustomPaint(
+        painter: _ThumbPainter(bright: bright),
+        child: Icon(
+          icon,
+          size: 20,
+          color: bright ? StradioColors.textAccentDeep : Colors.white,
         ),
-      ),
-      child: Icon(
-        icon,
-        size: 20,
-        color: bright ? StradioColors.textAccentDeep : StradioColors.warmIvory,
       ),
     );
   }
+}
+
+/// A polished glass bead: lit from the top left, glowing where the light
+/// leaves it at the bottom right.
+class _ThumbPainter extends CustomPainter {
+  const _ThumbPainter({required this.bright});
+
+  final bool bright;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final center = rect.center;
+    final radius = size.shortestSide / 2;
+    canvas
+      ..drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: const [0, 0.55, 1],
+            colors: bright
+                ? const [
+                    Color(0xFFFFFFFF),
+                    Color(0xFFF7F2EC),
+                    Color(0xFFE6DDE6),
+                  ]
+                : const [
+                    Color(0x99FFFFFF),
+                    Color(0x3DC9C2DC),
+                    Color(0x5CA995DB),
+                  ],
+          ).createShader(rect),
+      )
+      ..drawCircle(
+        center,
+        radius - 0.6,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: [0, 0.4, 0.65, 1],
+            colors: [
+              Color(0xFFFFFFFF),
+              Color(0x80FFFFFF),
+              Color(0x40FFFFFF),
+              Color(0xCCFFFFFF),
+            ],
+          ).createShader(rect),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_ThumbPainter old) => old.bright != bright;
 }
 
 class _GlassTrailPainter extends CustomPainter {
