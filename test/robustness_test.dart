@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -145,7 +147,26 @@ ActiveSessionSnapshot _unfinishedRun() => ActiveSessionSnapshot(
   liveStepCount: 780,
 );
 
+/// `flutter test` draws every letter as a full square unless fonts are loaded,
+/// which makes text far wider than on a phone. The size checks need real widths.
+Future<void> _loadAppFonts() async {
+  final families =
+      jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+  for (final family in families.cast<Map<String, dynamic>>()) {
+    final loader = FontLoader(family['family'] as String);
+    for (final font in (family['fonts'] as List).cast<Map<String, dynamic>>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await _loadAppFonts();
+  });
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await StradioPreferencesService.init();
