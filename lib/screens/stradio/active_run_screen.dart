@@ -135,7 +135,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     _recordingService = widget.recordingService ?? RecordingService();
     _postHogService = widget.postHogService ?? PostHogTelemetryService();
     _foregroundService =
-        widget.foregroundService ?? FlutterForegroundNotificationService();
+        widget.foregroundService ?? ForegroundNotificationService.forPlatform();
     _ownsAudioEngine = widget.audioEngine == null;
     _audioEngine =
         widget.audioEngine ??
@@ -185,14 +185,18 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Android may close the app any time after it leaves the screen.
+    // The phone may close the app any time after it leaves the screen.
     if (state == AppLifecycleState.paused && _hasStartedRun) {
       unawaited(_flushActiveSessionCache());
     }
   }
 
   void _onMusicInterruption() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _syncForegroundNotification(
+      isRunning: _streamState == _RunStreamState.running,
+    );
   }
 
   void _resetDetectors() {
@@ -567,6 +571,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         algorithmName: _labSettings.primaryAlgorithm.displayName,
         isRunning: true,
         soundPackTitle: _audioEngine.activePack.title,
+        isMusicOn: !_audioEngine.isMusicInterrupted,
       ),
     );
 
@@ -629,6 +634,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         algorithmName: _labSettings.primaryAlgorithm.displayName,
         isRunning: isRunning,
         soundPackTitle: _audioEngine.activePack.title,
+        isMusicOn: !_audioEngine.isMusicInterrupted,
       ),
     );
   }
@@ -639,6 +645,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       unawaited(_togglePauseResume());
     } else if (actionId == 'finish') {
       unawaited(_finishRun());
+    } else if (actionId == 'music_off') {
+      _audioEngine.pauseMusic();
+    } else if (actionId == 'music_on') {
+      unawaited(_audioEngine.resumeMusic());
     }
   }
 

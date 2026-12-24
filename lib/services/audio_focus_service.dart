@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// What Android told us about the speaker or earphones.
+/// What the phone told us about the speaker or earphones.
 enum AudioFocusEvent {
   /// Another app took over for a moment, such as a phone call or an assistant.
   lostBriefly,
@@ -22,7 +22,8 @@ enum AudioFocusEvent {
 enum AudioFocusResult {
   granted,
 
-  /// A call is active. Android sends [AudioFocusEvent.gained] when it ends.
+  /// A call is active. Android sends [AudioFocusEvent.gained] when it ends; on
+  /// iPhone the runner turns the music on again.
   delayed,
   denied,
 }
@@ -34,17 +35,23 @@ abstract class AudioFocusBackend {
   /// Asks to play. With [brief], another app's music resumes afterwards.
   Future<AudioFocusResult> request({bool brief = false});
 
+  /// Prepares to play along with the music of another app.
+  Future<void> share();
+
   Future<void> abandon();
 }
 
-/// Talks to `StradioAudioFocus.kt`.
+/// Talks to `StradioAudioFocus.kt` and `StradioAudioSession.swift`.
 class PlatformAudioFocus implements AudioFocusBackend {
   PlatformAudioFocus();
 
   static const _channel = MethodChannel('stradio/audio_focus');
 
+  static bool get _isIOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
   bool get _supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      _isIOS || (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
 
   @override
   void setListener(void Function(AudioFocusEvent event)? listener) {
@@ -78,6 +85,17 @@ class PlatformAudioFocus implements AudioFocusBackend {
   }
 
   @override
+  Future<void> share() async {
+    // Android mixes sounds without asking.
+    if (!_isIOS) return;
+    try {
+      await _channel.invokeMethod<void>('share');
+    } on Object catch (error) {
+      debugPrint('Audio session failed: $error');
+    }
+  }
+
+  @override
   Future<void> abandon() async {
     if (!_supported) return;
     try {
@@ -96,6 +114,9 @@ class NoopAudioFocus implements AudioFocusBackend {
   @override
   Future<AudioFocusResult> request({bool brief = false}) async =>
       AudioFocusResult.granted;
+
+  @override
+  Future<void> share() async {}
 
   @override
   Future<void> abandon() async {}

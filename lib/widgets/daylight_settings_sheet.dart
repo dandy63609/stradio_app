@@ -260,6 +260,9 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                       key: const Key('settings_height_field'),
                       controller: _heightController,
                       keyboardType: TextInputType.number,
+                      // The number keyboard of an iPhone has no key to close it.
+                      onTapOutside: (_) =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(3),

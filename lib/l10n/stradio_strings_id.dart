@@ -258,6 +258,13 @@ class StradioStringsId extends StradioStrings {
   String get savedToGalleryMessage => 'Tersimpan di album Stradio di Galeri.';
 
   @override
+  String get savedToPhotosMessage => 'Tersimpan di Foto.';
+
+  @override
+  String get photosAccessDeniedMessage =>
+      'Belum tersimpan. Izinkan Stradio menambah foto di pengaturan HP.';
+
+  @override
   String get storyReadyMessage => 'PNG Story 9:16 siap dibagikan.';
 
   @override

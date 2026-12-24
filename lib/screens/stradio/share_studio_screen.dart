@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -427,24 +428,34 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       _statusMessage = null;
       _statusIsError = false;
     });
+    final s = StradioStrings.of(widget.language);
+    // An own album would need access to all photos on iPhone. Adding one
+    // picture does not.
+    final toAlbum = defaultTargetPlatform != TargetPlatform.iOS;
     try {
       final file = await _renderExportPng();
       if (widget.onSaveToGallery != null) {
         await widget.onSaveToGallery!(file.path);
       } else {
-        final hasAccess = await Gal.hasPermission(toAlbum: true);
+        final hasAccess = await Gal.hasPermission(toAlbum: toAlbum);
         if (!hasAccess) {
-          final granted = await Gal.requestPermission(toAlbum: true);
+          final granted = await Gal.requestPermission(toAlbum: toAlbum);
           if (!granted) {
-            throw StateError('Gallery permission was denied.');
+            if (!mounted) return;
+            setState(() {
+              _statusMessage = s.photosAccessDeniedMessage;
+              _statusIsError = true;
+            });
+            return;
           }
         }
-        await Gal.putImage(file.path, album: 'Stradio');
+        await Gal.putImage(file.path, album: toAlbum ? 'Stradio' : null);
       }
       if (!mounted) return;
-      final s = StradioStrings.of(widget.language);
       setState(() {
-        _statusMessage = s.savedToGalleryMessage;
+        _statusMessage = toAlbum
+            ? s.savedToGalleryMessage
+            : s.savedToPhotosMessage;
         _statusIsError = false;
       });
     } on Object catch (error) {

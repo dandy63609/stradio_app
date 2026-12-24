@@ -131,6 +131,8 @@ abstract class StradioStrings {
   String get shareStoryAction;
   String get shareStickerAction;
   String get savedToGalleryMessage;
+  String get savedToPhotosMessage;
+  String get photosAccessDeniedMessage;
   String get storyReadyMessage;
   String get stickerReadyMessage;
   String get noCadenceSamplesYet;

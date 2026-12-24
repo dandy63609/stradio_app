@@ -39,7 +39,7 @@ mixin _SecondsTicker<T extends StatefulWidget>
   }
 }
 
-/// Opening animation: the logo stays where Android's splash screen left it,
+/// Opening animation: the logo stays where the phone's splash screen left it,
 /// lands with two footsteps, then fades into the home screen underneath.
 class StradioIntro extends StatefulWidget {
   const StradioIntro({super.key, required this.ready, required this.onDone});
@@ -82,7 +82,7 @@ class _StradioIntroState extends State<StradioIntro>
     );
     seconds.addListener(_advance);
 
-    // Android's splash screen stays until the logo is decoded. Otherwise the
+    // The phone's splash screen stays until the logo is decoded. Otherwise the
     // logo would vanish for a moment between the two.
     WidgetsBinding.instance.deferFirstFrame();
     _holdingFirstFrame = true;
@@ -165,7 +165,7 @@ class _StradioIntroState extends State<StradioIntro>
               ),
             );
           },
-          // Same drawn width as the logo on Android's own splash screen.
+          // Same drawn width as the logo on the phone's own splash screen.
           child: const Image(
             image: _logo,
             width: 74,

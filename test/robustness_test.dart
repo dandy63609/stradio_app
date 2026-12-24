@@ -100,6 +100,7 @@ class _FakeFocus implements AudioFocusBackend {
   void Function(AudioFocusEvent event)? send;
   AudioFocusResult answer = AudioFocusResult.granted;
   int requests = 0;
+  int shares = 0;
 
   @override
   void setListener(void Function(AudioFocusEvent event)? listener) =>
@@ -110,6 +111,9 @@ class _FakeFocus implements AudioFocusBackend {
     requests++;
     return answer;
   }
+
+  @override
+  Future<void> share() async => shares++;
 
   @override
   Future<void> abandon() async {}
@@ -642,6 +646,226 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 2));
       }
+    }
+  });
+
+  group('iPhone', () {
+    const channel = MethodChannel('stradio/workout_controls');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    test('footstep packs share the sound, music packs take it over', () async {
+      final focus = _FakeFocus();
+      final output = <bool>[];
+      final engine = StradioAudioEngine(
+        primaryLoopBackend: NoopAudioLoopBackend(),
+        secondaryLoopBackend: NoopAudioLoopBackend(),
+        sfxBackend: NoopStepSfxBackend(),
+        focusBackend: focus,
+        fadeDuration: Duration.zero,
+        initialPack: SoundPackId.values
+            .map(StradioSoundPack.byId)
+            .firstWhere((p) => p.backgroundMode == BackgroundLayerMode.silent)
+            .id,
+        keepOutputOn: output.add,
+      );
+      await engine.startSession();
+      expect((focus.shares, focus.requests), (1, 0));
+
+      await engine.switchPack(SoundPackId.breakbeatFvnky);
+      expect((focus.shares, focus.requests), (1, 1));
+
+      // The output stays on during a pause, or the phone would sleep.
+      await engine.pauseSession();
+      expect(output, [true]);
+      await engine.stopSession();
+      expect(output, [true, false]);
+      await engine.dispose();
+    });
+
+    test('sound can be turned off and on while the run goes on', () async {
+      final engine = StradioAudioEngine.noop();
+      await engine.startSession();
+      engine.pauseMusic();
+      expect(engine.isMusicInterrupted, isTrue);
+      expect(engine.isPaused, isFalse);
+      await engine.resumeMusic();
+      expect(engine.isMusicInterrupted, isFalse);
+      await engine.dispose();
+    });
+
+    test(
+      'lock screen buttons mute the sound, and continue a paused run',
+      () async {
+        final shown = <Map<Object?, Object?>>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'show') shown.add(call.arguments as Map);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+        final controls = IosWorkoutControls();
+        final actions = <String>[];
+        controls.addActionListener(actions.add);
+        Future<void> press(String button) => messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall(button)),
+          (_) {},
+        );
+        Future<void> update({
+          double seconds = 5,
+          bool isRunning = true,
+          bool isMusicOn = true,
+        }) => controls.updateWorkoutService(
+          steps: 12,
+          targetSteps: 1000,
+          activeDurationSeconds: seconds,
+          targetBpm: 160,
+          algorithmName: 'A1',
+          isRunning: isRunning,
+          soundPackTitle: 'SPONGE',
+          isMusicOn: isMusicOn,
+        );
+
+        await press('pause');
+        expect(actions, isEmpty, reason: 'no run yet');
+
+        await controls.startWorkoutService(
+          steps: 0,
+          targetSteps: 1000,
+          activeDurationSeconds: 0,
+          targetBpm: 160,
+          algorithmName: 'A1',
+          isRunning: true,
+          soundPackTitle: 'SPONGE',
+        );
+        await update();
+        await update();
+        expect(shown, hasLength(2), reason: 'once per second');
+        expect(shown.last, {
+          'title': 'Stradio · SPONGE',
+          'text': 'Running · Steps: 12',
+          'elapsedSeconds': 5.0,
+          'isPlaying': true,
+        });
+
+        await press('play');
+        await press('pause');
+        expect(actions, ['music_off'], reason: 'the run itself goes on');
+        await update(isMusicOn: false);
+        expect(shown.last['isPlaying'], isFalse);
+        await press('toggle');
+        await update(isRunning: false);
+        await press('pause');
+        await press('play');
+        expect(actions, ['music_off', 'music_on', 'pause_resume']);
+
+        await controls.stopWorkoutService();
+        await press('play');
+        expect(actions, hasLength(3));
+      },
+    );
+
+    // Width, height, and the parts hidden by the camera and the home bar.
+    for (final (name, size, top, bottom) in const [
+      ('SE', Size(375, 667), 20.0, 0.0),
+      ('13 mini', Size(375, 812), 50.0, 34.0),
+      ('17', Size(402, 874), 62.0, 34.0),
+      ('Air', Size(420, 912), 68.0, 34.0),
+      ('17 Pro Max', Size(440, 956), 62.0, 34.0),
+    ]) {
+      testWidgets(
+        'Every screen works on iPhone $name',
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+        (tester) async {
+          addTearDown(tester.view.reset);
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = size
+            ..padding = FakeViewPadding(top: top, bottom: bottom)
+            ..viewPadding = FakeViewPadding(top: top, bottom: bottom);
+
+          Future<void> expectReachable(String key) async {
+            final finder = find.byKey(Key(key));
+            await tester.ensureVisible(finder);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: key);
+            final button = tester.getRect(finder);
+            expect(button.top, greaterThanOrEqualTo(top), reason: key);
+            expect(
+              button.bottom,
+              lessThanOrEqualTo(size.height - bottom),
+              reason: key,
+            );
+          }
+
+          Future<void> tap(String key) async {
+            await expectReachable(key);
+            await tester.tap(find.byKey(Key(key)));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: 'after $key');
+          }
+
+          await tester.pumpWidget(
+            StradioApp(
+              store: _MemoryStore(),
+              recordingService: _sensor(),
+              postHogService: _telemetry(),
+              foregroundNotificationService:
+                  NoopForegroundNotificationService(),
+              audioEngine: StradioAudioEngine.noop(),
+              showFirstLaunchModal: false,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // The number keyboard has no key to close it on iPhone.
+          await tap('pre_run_settings_button');
+          await tap('settings_height_field');
+          expect(tester.testTextInput.isVisible, isTrue);
+          await tester.tapAt(tester.getCenter(find.text('Settings')));
+          await tester.pumpAndSettle();
+          expect(tester.testTextInput.isVisible, isFalse);
+          await tap('settings_sheet_close_button');
+
+          await expectReachable('swipe_to_start_pill');
+          await tester.drag(
+            find.byKey(const Key('swipe_to_start_pill')),
+            Offset(size.width, 0),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+          await expectReachable('sound_pack_selector_button');
+
+          // Swiping from the left edge goes back on iPhone. Not during a run.
+          await tester.dragFrom(
+            Offset(2, size.height / 2),
+            const Offset(300, 0),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+
+          await expectReachable('hold_to_end_run_button');
+          final hold = await tester.startGesture(
+            tester.getCenter(find.byKey(const Key('hold_to_end_run_button'))),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.pump(const Duration(milliseconds: 1600));
+          await hold.up();
+          await tester.pumpAndSettle();
+
+          await tap('export_ig_story_button');
+          await expectReachable('share_rhythm_primary_button');
+          await tap('share_rhythm_open_studio_button');
+          await expectReachable('share_save_gallery_button');
+          await expectReachable('share_export_png_button');
+          await expectReachable('backdrop_add_photo_button');
+          await tap('backdrop_add_photo_button');
+          await expectReachable('photo_source_camera_button');
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 2));
+        },
+      );
     }
   });
 }

@@ -259,6 +259,13 @@ class StradioStringsEn extends StradioStrings {
   String get savedToGalleryMessage => 'Saved to Stradio album in Gallery.';
 
   @override
+  String get savedToPhotosMessage => 'Saved to Photos.';
+
+  @override
+  String get photosAccessDeniedMessage =>
+      'Not saved. Allow Stradio to add photos in your phone settings.';
+
+  @override
   String get storyReadyMessage => '9:16 Story PNG ready to share.';
 
   @override

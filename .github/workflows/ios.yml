@@ -1,0 +1,102 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [main, "feat/ios*"]
+    paths-ignore: ["docs/**", "**.md", "android/**"]
+  pull_request:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md", "android/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Test Drive on ${{ matrix.phone }} iPhone Simulator
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: [new, small]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Start Simulator
+        run: |
+          DEVICE="$(python3 tool/ios_simulator.py ${{ matrix.phone }})"
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+
+      - name: Build Test Drive
+        run: flutter build ios --simulator --debug -t tool/ios_smoke.dart
+
+      - name: Test Drive
+        run: bash tool/ios_smoke.sh
+
+      - name: Native Unit Tests
+        if: success() || failure()
+        run: |
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
+            -destination "id=$DEVICE" -quiet
+
+      - name: Keep Pictures and Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-drive-${{ matrix.phone }}
+          path: smoke/
+
+  iphone:
+    name: Build App for iPhone
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Check Xcode Version
+        run: |
+          xcodebuild -version
+          MAJOR="$(xcodebuild -version | sed -nE 's/^Xcode ([0-9]+).*/\1/p')"
+          if (( MAJOR < 26 )); then
+            echo "::error::The App Store only accepts apps built with Xcode 26 or newer."
+            exit 1
+          fi
+
+      - name: Build Unsigned App
+        run: bash tool/build_ios_ipa.sh stradio-ios-unsigned.ipa
+
+      - name: Keep App
+        uses: actions/upload-artifact@v4
+        with:
+          name: stradio-ios-unsigned
+          path: stradio-ios-unsigned.ipa

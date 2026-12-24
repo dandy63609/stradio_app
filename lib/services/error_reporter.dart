@@ -7,7 +7,7 @@ import '../theme/stradio_theme.dart';
 import 'posthog_service.dart';
 
 /// Sends unexpected app errors to PostHog, only while the user allows
-/// analytics. Crashes inside Android itself are not covered.
+/// analytics. Crashes inside Android or iOS itself are not covered.
 class StradioErrorReporter {
   StradioErrorReporter(this._postHog, {required this.distinctId});
 

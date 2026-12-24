@@ -55,6 +55,21 @@ class _SoLoudRuntime {
     await _initFuture;
     return soloud;
   }
+
+  /// SoLoud normally turns the sound output off shortly after the last sound.
+  /// An iPhone with a locked screen would then put the app to sleep and stop
+  /// counting steps, so during a run the output stays on between footsteps.
+  /// Android has a foreground service for this.
+  static void keepOutputOn(bool on) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      SoLoud.instance.setAudioDeviceIdleTimeout(
+        on ? null : const Duration(milliseconds: 500),
+      );
+    } on Object catch (error) {
+      debugPrint('Sound output setting failed: $error');
+    }
+  }
 }
 
 /// Production Layer 1 backend powered by `flutter_soloud` (single C++ audio mixer,
@@ -382,6 +397,7 @@ class StradioAudioEngine {
     AudioClock? clockMs,
     this.fadeDuration = const Duration(milliseconds: 800),
     this.fadeStepInterval = const Duration(milliseconds: 40),
+    void Function(bool on)? keepOutputOn,
   }) : _primaryLoop = primaryLoopBackend ?? SoLoudLoopBackend(),
        _secondaryLoop = secondaryLoopBackend ?? SoLoudLoopBackend(),
        _sfx = sfxBackend ?? SoLoudSfxBackend(),
@@ -390,6 +406,9 @@ class StradioAudioEngine {
            (primaryLoopBackend == null
                ? PlatformAudioFocus()
                : NoopAudioFocus()),
+       _keepOutputOn =
+           keepOutputOn ??
+           (primaryLoopBackend == null ? _SoLoudRuntime.keepOutputOn : (_) {}),
        _activePack = StradioSoundPack.byId(initialPack),
        _clockMs = clockMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
     _focus.setListener(_onFocusEvent);
@@ -416,6 +435,7 @@ class StradioAudioEngine {
   final AudioLoopBackend _secondaryLoop;
   final StepSfxBackend _sfx;
   final AudioFocusBackend _focus;
+  final void Function(bool on) _keepOutputOn;
   final AudioClock _clockMs;
   final Duration fadeDuration;
   final Duration fadeStepInterval;
@@ -536,18 +556,30 @@ class StradioAudioEngine {
     _applyCurrentZoneVolumes(immediate: false);
   }
 
+  /// Turns the sound off on the runner's request. The run goes on.
+  void pauseMusic() {
+    if (_isSessionActive) _interruptMusic(resumeOnGain: false);
+  }
+
   /// Turns the music back on after an interruption, on the runner's request.
   Future<void> resumeMusic() async {
     if (!isMusicInterrupted) return;
-    unawaited(_focus.request());
+    unawaited(_requestOutput());
     _endInterruption();
   }
 
   /// Packs without music only add footsteps, so they may play along with the
   /// runner's own music app.
+  Future<AudioFocusResult> _requestOutput({bool brief = false}) async {
+    if (_activePack.backgroundMode != BackgroundLayerMode.silent) {
+      return _focus.request(brief: brief);
+    }
+    await _focus.share();
+    return AudioFocusResult.granted;
+  }
+
   Future<void> _claimFocus() async {
-    if (_activePack.backgroundMode == BackgroundLayerMode.silent) return;
-    final result = await _focus.request();
+    final result = await _requestOutput();
     if (result == AudioFocusResult.delayed && _isSessionActive) {
       _interruptMusic(resumeOnGain: true);
     }
@@ -585,10 +617,8 @@ class StradioAudioEngine {
     if (outdated()) return;
     await _sfx.preload(_activePack.stepSfxAssets);
     if (outdated()) return;
-    if (_activePack.backgroundMode != BackgroundLayerMode.silent) {
-      await _focus.request(brief: true);
-      if (outdated()) return;
-    }
+    await _requestOutput(brief: true);
+    if (outdated()) return;
 
     // Audition Layer 1 at active jogging intensity so user hears the pack's full vibe.
     await _enqueueLoop(() async {
@@ -703,6 +733,7 @@ class StradioAudioEngine {
     if (token != _sessionToken) return;
     await _claimFocus();
     if (token != _sessionToken) return;
+    _keepOutputOn(true);
     await _startLayersForActivePack(token);
   }
 
@@ -738,7 +769,7 @@ class StradioAudioEngine {
     if (isMusicInterrupted) {
       _resumeMusicOnGain = false;
       musicInterruptedNotifier.value = false;
-      unawaited(_focus.request());
+      unawaited(_requestOutput());
     }
     _lifecycleToken++;
     _cancelTimers();
@@ -753,6 +784,7 @@ class StradioAudioEngine {
     final token = ++_lifecycleToken;
     _sessionToken++;
     _cancelTimers();
+    _keepOutputOn(false);
     _isSessionActive = false;
     _isPaused = false;
     _resumeMusicOnGain = false;
@@ -1065,6 +1097,7 @@ class StradioAudioEngine {
     _lifecycleToken++;
     _sessionToken++;
     _switchToken++;
+    if (_isSessionActive) _keepOutputOn(false);
     _isSessionActive = false;
     _focus.setListener(null);
     await stopPreview();

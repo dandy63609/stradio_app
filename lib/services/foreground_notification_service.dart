@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 /// Top-level callback for flutter_foreground_task execution in background isolate.
@@ -43,6 +44,12 @@ class StradioWorkoutTaskHandler extends TaskHandler {
 
 /// Abstract contract for workout foreground service and lockscreen notification.
 abstract class ForegroundNotificationService {
+  /// The version for this phone.
+  factory ForegroundNotificationService.forPlatform() =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+      ? IosWorkoutControls()
+      : FlutterForegroundNotificationService();
+
   Future<void> init();
 
   Future<bool> requestNotificationPermission();
@@ -55,6 +62,7 @@ abstract class ForegroundNotificationService {
     required String algorithmName,
     required bool isRunning,
     String? soundPackTitle,
+    bool isMusicOn = true,
   });
 
   Future<void> updateWorkoutService({
@@ -65,6 +73,7 @@ abstract class ForegroundNotificationService {
     required String algorithmName,
     required bool isRunning,
     String? soundPackTitle,
+    bool isMusicOn = true,
   });
 
   Future<void> stopWorkoutService();
@@ -220,6 +229,7 @@ class FlutterForegroundNotificationService
     required String algorithmName,
     required bool isRunning,
     String? soundPackTitle,
+    bool isMusicOn = true,
   }) async {
     if (!_isAndroid) {
       _active = true;
@@ -265,6 +275,7 @@ class FlutterForegroundNotificationService
     required String algorithmName,
     required bool isRunning,
     String? soundPackTitle,
+    bool isMusicOn = true,
   }) async {
     if (!_active || !_isAndroid) return;
 
@@ -296,6 +307,130 @@ class FlutterForegroundNotificationService
       }
     } catch (e) {
       debugPrint('Error stopping foreground task: $e');
+    }
+  }
+}
+
+/// iPhone version: the lock screen player, drawn by
+/// `StradioWorkoutControls.swift`.
+///
+/// Its buttons only turn the sound off and on. Earphones send the same signal
+/// when one is taken out of the ear, and that must not pause the run. A paused
+/// run does continue with the play button.
+class IosWorkoutControls implements ForegroundNotificationService {
+  IosWorkoutControls() {
+    _channel.setMethodCallHandler((call) async => _onButton(call.method));
+  }
+
+  static const _channel = MethodChannel('stradio/workout_controls');
+
+  final List<void Function(String actionId)> _listeners = [];
+  bool _active = false;
+  bool _isRunning = false;
+  bool _isMusicOn = true;
+  int _lastSecond = -1;
+
+  @override
+  bool get isServiceActive => _active;
+
+  @override
+  void addActionListener(void Function(String actionId) listener) =>
+      _listeners.add(listener);
+
+  @override
+  void removeActionListener(void Function(String actionId) listener) =>
+      _listeners.remove(listener);
+
+  void _onButton(String button) {
+    if (!_active) return;
+    final isPlaying = _isRunning && _isMusicOn;
+    final wantsPlay = button == 'play' || (button == 'toggle' && !isPlaying);
+    if (wantsPlay == isPlaying) return;
+    final action = !wantsPlay
+        ? 'music_off'
+        : _isRunning
+        ? 'music_on'
+        : 'pause_resume';
+    for (final listener in List.of(_listeners)) {
+      listener(action);
+    }
+  }
+
+  @override
+  Future<void> init() async {}
+
+  /// The lock screen player needs no permission.
+  @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
+  Future<void> startWorkoutService({
+    required int steps,
+    required int targetSteps,
+    required double activeDurationSeconds,
+    required int targetBpm,
+    required String algorithmName,
+    required bool isRunning,
+    String? soundPackTitle,
+    bool isMusicOn = true,
+  }) {
+    _active = true;
+    _lastSecond = -1;
+    return updateWorkoutService(
+      steps: steps,
+      targetSteps: targetSteps,
+      activeDurationSeconds: activeDurationSeconds,
+      targetBpm: targetBpm,
+      algorithmName: algorithmName,
+      isRunning: isRunning,
+      soundPackTitle: soundPackTitle,
+      isMusicOn: isMusicOn,
+    );
+  }
+
+  @override
+  Future<void> updateWorkoutService({
+    required int steps,
+    required int targetSteps,
+    required double activeDurationSeconds,
+    required int targetBpm,
+    required String algorithmName,
+    required bool isRunning,
+    String? soundPackTitle,
+    bool isMusicOn = true,
+  }) async {
+    if (!_active) return;
+    // Once per second is enough, and at once when a button changes.
+    final second = activeDurationSeconds.floor();
+    if (second == _lastSecond &&
+        isRunning == _isRunning &&
+        isMusicOn == _isMusicOn) {
+      return;
+    }
+    _lastSecond = second;
+    _isRunning = isRunning;
+    _isMusicOn = isMusicOn;
+    await _invoke('show', {
+      'title': soundPackTitle == null || soundPackTitle.isEmpty
+          ? 'Stradio'
+          : 'Stradio · $soundPackTitle',
+      'text': '${isRunning ? 'Running' : 'Paused'} · Steps: $steps',
+      'elapsedSeconds': activeDurationSeconds,
+      'isPlaying': isRunning && isMusicOn,
+    });
+  }
+
+  @override
+  Future<void> stopWorkoutService() async {
+    _active = false;
+    await _invoke('hide');
+  }
+
+  Future<void> _invoke(String method, [Map<String, Object>? run]) async {
+    try {
+      await _channel.invokeMethod<void>(method, run);
+    } on Object catch (error) {
+      debugPrint('Lock screen controls failed: $error');
     }
   }
 }
@@ -343,6 +478,7 @@ class NoopForegroundNotificationService
     required String algorithmName,
     required bool isRunning,
     String? soundPackTitle,
+    bool isMusicOn = true,
   }) async {
     _active = true;
     lastSteps = steps;
@@ -358,6 +494,7 @@ class NoopForegroundNotificationService
     required String algorithmName,
     required bool isRunning,
     String? soundPackTitle,
+    bool isMusicOn = true,
   }) async {
     lastSteps = steps;
     lastIsRunning = isRunning;

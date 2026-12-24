@@ -49,6 +49,12 @@ stradio_app/
 
 ---
 
+## Platforms
+
+Android and iPhone. How to install and test on iPhone: [`docs/IOS.md`](docs/IOS.md).
+
+---
+
 ## Current Status & Next Steps
 
 1. **Algorithm:** Validated on **Adaptive Midpoint + Gravity (A1)** with 1.2 m/s² stationary noise gate.
