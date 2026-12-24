@@ -1315,6 +1315,13 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
+                                // Scale and glass disc: drawn once, never during the run.
+                                SizedBox(
+                                  width: dialSize,
+                                  height: dialSize,
+                                  child: const _DialScale(),
+                                ),
+
                                 // Step-Triggered Acoustic Wave (smooth attack/decay, max ~32px amplitude)
                                 Positioned.fill(
                                   child: RepaintBoundary(
@@ -1346,7 +1353,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                                   ),
                                 ),
 
-                                // Concentric Compass Dial Rings + Cardinal Labels + Center Strike Node
+                                // Turning ring + Center Strike Node
                                 SizedBox(
                                   width: dialSize,
                                   height: dialSize,
@@ -1400,19 +1407,29 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                                         ),
                                       ),
                                       Positioned(
-                                        left: 2,
-                                        child: Text(
-                                          '270°',
-                                          style: StradioTypography.metricLabel()
-                                              .copyWith(fontSize: 9.5),
+                                        left: 0,
+                                        // Keeps the wave from crossing the text.
+                                        child: ColoredBox(
+                                          color: StradioColors.warmIvory,
+                                          child: Text(
+                                            '270°',
+                                            style:
+                                                StradioTypography.metricLabel()
+                                                    .copyWith(fontSize: 9.5),
+                                          ),
                                         ),
                                       ),
                                       Positioned(
-                                        right: 2,
-                                        child: Text(
-                                          '90°',
-                                          style: StradioTypography.metricLabel()
-                                              .copyWith(fontSize: 9.5),
+                                        right: 0,
+                                        // Keeps the wave from crossing the text.
+                                        child: ColoredBox(
+                                          color: StradioColors.warmIvory,
+                                          child: Text(
+                                            '90°',
+                                            style:
+                                                StradioTypography.metricLabel()
+                                                    .copyWith(fontSize: 9.5),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -1493,7 +1510,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                             unit: 'km',
                           ),
                         ),
-                        _MetricDotDivider(),
+                        _MetricDivider(),
                         Expanded(
                           child: _MonolithMetricItem(
                             valueKey: const Key('active_run_pace_value'),
@@ -1502,7 +1519,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                             unit: '/km',
                           ),
                         ),
-                        _MetricDotDivider(),
+                        _MetricDivider(),
                         Expanded(
                           child: _MonolithMetricItem(
                             valueKey: const Key('active_run_step_count'),
@@ -1680,22 +1697,162 @@ class _MonolithMetricItem extends StatelessWidget {
   }
 }
 
-class _MetricDotDivider extends StatelessWidget {
+/// Hairline between two metrics that fades out at both ends.
+class _MetricDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final line = StradioColors.midnight.withValues(alpha: 0.20);
+    final none = StradioColors.midnight.withValues(alpha: 0);
     return Container(
-      width: 4,
-      height: 4,
-      margin: const EdgeInsets.symmetric(horizontal: 4),
+      width: 1,
+      height: 40,
+      margin: const EdgeInsets.symmetric(horizontal: 5.5),
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: StradioColors.borderSubtle.withValues(alpha: 0.95),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [none, line, line, none],
+          stops: const [0, 0.25, 0.75, 1],
+        ),
       ),
     );
   }
 }
 
-/// Concentric 3-ring compass dial + center Sonic Coral strike node & shockwave (Foto 4).
+/// Keeps the still parts of the dial as one stored picture, so the moving
+/// wave and ring do not cause them to be drawn again on every frame.
+class _DialScale extends StatefulWidget {
+  const _DialScale();
+
+  @override
+  State<_DialScale> createState() => _DialScaleState();
+}
+
+class _DialScaleState extends State<_DialScale> {
+  final SnapshotController _picture = SnapshotController(
+    allowSnapshotting: true,
+  );
+
+  @override
+  void dispose() {
+    _picture.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: SnapshotWidget(
+      controller: _picture,
+      mode: SnapshotMode.permissive,
+      child: const CustomPaint(
+        painter: _DialScalePainter(),
+        child: SizedBox.expand(),
+      ),
+    ),
+  );
+}
+
+/// The still parts of the compass dial: scale marks and the glass disc.
+class _DialScalePainter extends CustomPainter {
+  const _DialScalePainter();
+
+  /// Radius of the outer ring, as a share of the dial size.
+  static const double reach = 0.41;
+
+  /// Radius of the glass disc, as a share of the outer ring.
+  static const double inner = 0.54;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final outerR = size.shortestSide * reach;
+    final innerR = outerR * inner;
+    const ink = StradioColors.midnight;
+
+    for (var i = 0; i < 120; i++) {
+      final angle = i * math.pi / 60;
+      final direction = Offset(math.sin(angle), -math.cos(angle));
+      final quarter = i % 30 == 0;
+      final major = i % 10 == 0;
+      canvas.drawLine(
+        center + direction * (outerR - 5),
+        center + direction * (outerR - (quarter ? 15 : (major ? 12 : 9))),
+        Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = quarter ? 1.8 : (major ? 1.3 : 0.9)
+          ..color = quarter
+              ? StradioColors.sonicCoral
+              : ink.withValues(alpha: major ? 0.50 : 0.24),
+      );
+    }
+    canvas.drawCircle(
+      center,
+      outerR,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = ink.withValues(alpha: 0.20),
+    );
+
+    // Glass disc in the middle.
+    final disc = Rect.fromCircle(center: center, radius: innerR);
+    canvas
+      ..drawCircle(
+        center + const Offset(0, 6),
+        innerR,
+        Paint()
+          ..color = StradioColors.twilightPlum.withValues(alpha: 0.13)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+      )
+      ..drawCircle(
+        center,
+        innerR,
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(-0.35, -0.55),
+            radius: 1.1,
+            colors: [Color(0xFFFFFFFF), Color(0xFFFAF6F1), Color(0xFFEFE8EE)],
+            stops: [0, 0.55, 1],
+          ).createShader(disc),
+      )
+      ..drawCircle(
+        center,
+        innerR,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8
+          ..color = ink.withValues(alpha: 0.18),
+      )
+      ..drawCircle(
+        center,
+        innerR - 1.4,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = Colors.white,
+      );
+    final cross = Paint()
+      ..strokeWidth = 0.8
+      ..color = ink.withValues(alpha: 0.12);
+    for (final direction in const [
+      Offset(1, 0),
+      Offset(-1, 0),
+      Offset(0, 1),
+      Offset(0, -1),
+    ]) {
+      canvas.drawLine(
+        center + direction * (innerR + 4),
+        center + direction * (outerR - 20),
+        cross,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DialScalePainter oldDelegate) => false;
+}
+
+/// Moving parts of the dial: turning ring + center Sonic Coral strike node & shockwave (Foto 4).
 class _CompassMonolithDialPainter extends CustomPainter {
   const _CompassMonolithDialPainter({
     required this.orbitAngle,
@@ -1724,34 +1881,9 @@ class _CompassMonolithDialPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final outerR = size.shortestSide * 0.44;
-    final midR = outerR * 0.80;
-    final innerR = outerR * 0.54;
-
-    // Fine crosshairs
-    final crossPaint = Paint()
-      ..color = StradioColors.midnight.withValues(alpha: 0.06)
-      ..strokeWidth = 0.8;
-    canvas.drawLine(
-      Offset(center.dx, center.dy - outerR),
-      Offset(center.dx, center.dy + outerR),
-      crossPaint,
-    );
-    canvas.drawLine(
-      Offset(center.dx - outerR, center.dy),
-      Offset(center.dx + outerR, center.dy),
-      crossPaint,
-    );
-
-    // Outer solid ring
-    canvas.drawCircle(
-      center,
-      outerR,
-      Paint()
-        ..color = StradioColors.midnight.withValues(alpha: 0.08)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
-    );
+    final outerR = size.shortestSide * _DialScalePainter.reach;
+    final midR = outerR * 0.74;
+    final innerR = outerR * _DialScalePainter.inner;
 
     // Middle dashed ring rotating slowly: one stored path, only turned.
     canvas
@@ -1761,21 +1893,11 @@ class _CompassMonolithDialPainter extends CustomPainter {
       ..drawPath(
         _dashRing(midR),
         Paint()
-          ..color = StradioColors.midnight.withValues(alpha: 0.09)
+          ..color = StradioColors.midnight.withValues(alpha: 0.20)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.0,
       )
       ..restore();
-
-    // Inner frosted white rim
-    canvas.drawCircle(
-      center,
-      innerR,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
 
     // Subtle coral core halo ring (expands on step shockwave)
     final shockR = innerR * 0.56 + (1.0 - energy) * (energy > 0 ? 22.0 : 0.0);

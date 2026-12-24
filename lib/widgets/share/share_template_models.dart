@@ -9,6 +9,7 @@ import '../../theme/stradio_theme.dart';
 enum ShareExportMode { transparentSticker, photoGlass }
 
 /// 3 Transparent Sticker templates (Format A: transparent PNG cutout).
+/// Shown as Pace Wave, Split Dial and Full Stride; the ids are their old names.
 enum StickerTemplateId { auraWave, sonicDial, minimalStride }
 
 /// 3 Photo Glass 9:16 templates (Format B: 1080x1920 vertical canvas + auto-tint).
@@ -16,9 +17,9 @@ enum PhotoGlassTemplateId { classicWave, orbitalNexus, topoShard }
 
 extension StickerTemplateLabel on StickerTemplateId {
   String get label => switch (this) {
-    StickerTemplateId.auraWave => 'Aura Wave',
-    StickerTemplateId.sonicDial => 'Sonic Dial',
-    StickerTemplateId.minimalStride => 'Minimal Stride',
+    StickerTemplateId.auraWave => 'Pace Wave',
+    StickerTemplateId.sonicDial => 'Split Dial',
+    StickerTemplateId.minimalStride => 'Full Stride',
   };
 }
 

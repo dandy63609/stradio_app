@@ -14,7 +14,9 @@ import '../../l10n/stradio_strings.dart';
 import '../../models/sound_pack.dart';
 import '../../theme/stradio_theme.dart';
 import '../../widgets/share/share_card_view.dart';
+import '../../widgets/share/share_export.dart';
 import '../../widgets/share/share_template_models.dart';
+import '../../widgets/share/sticker_card_scenes.dart';
 
 /// Injectable photo picker signature for testability (returns raw image bytes or null on cancel).
 typedef PhotoBytesPicker = Future<Uint8List?> Function(ImageSource source);
@@ -22,7 +24,7 @@ typedef PhotoBytesPicker = Future<Uint8List?> Function(ImageSource source);
 /// Full-Screen Share Studio (`docs/DESIGN.md` §8 & `docs/PRD-MVP.md` FR-5.5).
 ///
 /// Renders an edge-to-edge full-screen stage behind floating dark smoked glassmorphism controls:
-/// - **Transparent Sticker (3x):** Aura Wave, Sonic Dial, Minimal Stride over checkerboard preview
+/// - **Transparent Sticker (3x):** Pace Wave, Split Dial, Full Stride over checkerboard preview
 ///   (checkerboard stays outside `RepaintBoundary` so saved/shared PNGs have true alpha transparency).
 /// - **Photo Glass (3x):** Classic Wave, Orbital Nexus, Topo Shard over full-bleed photo, procedural
 ///   gradient, custom 2-color gradient, or true transparent (`None`) stage.
@@ -377,7 +379,16 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     );
   }
 
-  Future<File> _renderExportPng() async {
+  /// A run report is drawn straight into the file. Photo Glass is captured from
+  /// the screen, because its glass needs the photo behind it.
+  Future<Uint8List> _renderPng() async {
+    if (_mode == ShareExportMode.transparentSticker) {
+      return renderSharePng(
+        stickerScene(_stickerTemplate, _data),
+        _data,
+        margin: 14,
+      );
+    }
     // Let the editing handles disappear before the picture is taken.
     await WidgetsBinding.instance.endOfFrame;
     final boundary =
@@ -386,8 +397,9 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     if (boundary == null) {
       throw StateError('Preview canvas is not ready yet.');
     }
+    // The card can be shown smaller on a small phone; the file never is.
     final targetRatio = _isTransparentExport
-        ? 3.0
+        ? (shareExportWidth / boundary.size.width).clamp(3.0, 6.0)
         : (1080.0 / boundary.size.width).clamp(2.5, 4.5);
     final image = await boundary.toImage(pixelRatio: targetRatio);
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -395,11 +407,16 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     if (byteData == null) {
       throw StateError('Could not encode PNG image.');
     }
+    return byteData.buffer.asUint8List();
+  }
+
+  Future<File> _renderExportPng() async {
+    final png = await _renderPng();
     final tempDir = await getTemporaryDirectory();
     final ts = DateTime.now().millisecondsSinceEpoch;
     final prefix = _isTransparentExport ? 'stradio_sticker' : 'stradio_story';
     final file = File('${tempDir.path}/${prefix}_$ts.png');
-    await file.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
+    await file.writeAsBytes(png, flush: true);
     return file;
   }
 
@@ -770,7 +787,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
         key: Key(_cardKeyName(isPhotoGlass)),
         scene: isPhotoGlass
             ? photoGlassScene(_photoTemplate)
-            : stickerScene(_stickerTemplate),
+            : stickerScene(_stickerTemplate, _data),
         data: _data,
         frosted: !highContrast,
         hasBackdrop: !_isTransparentExport,

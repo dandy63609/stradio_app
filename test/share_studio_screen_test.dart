@@ -1,15 +1,19 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:stradio_app/evaluation/run_metrics_calculator.dart';
 import 'package:stradio_app/models/sound_pack.dart';
 import 'package:stradio_app/screens/stradio/share_studio_screen.dart';
 import 'package:stradio_app/theme/stradio_theme.dart';
+import 'package:stradio_app/widgets/share/rhythm_card_scenes.dart';
 import 'package:stradio_app/widgets/share/share_card_view.dart';
+import 'package:stradio_app/widgets/share/share_export.dart';
 import 'package:stradio_app/widgets/share/share_template_models.dart';
+import 'package:stradio_app/widgets/share/sticker_card_scenes.dart';
 
 // Minimal valid 1x1 coral PNG for photo upload tests.
 final Uint8List _sample1x1Png = base64Decode(
@@ -183,7 +187,6 @@ void main() {
         expect(data.duration, _sampleMetrics.formattedDuration);
         expect(data.peak, '162');
         expect(data.minimum, '118');
-        expect(data.averagePosition, inInclusiveRange(0, 1));
         expect(data.bars(9), hasLength(9));
       });
 
@@ -197,6 +200,110 @@ void main() {
         expect(empty.syncFraction, 0);
         expect(empty.bars(9), isEmpty);
         expect(empty.grooveLine, 'No steps recorded');
+      });
+
+      test('Run reports print the distance and splits honestly', () {
+        ShareCardData run(double km, {List<RunSplit> splits = const []}) =>
+            dataFor(
+              RunSummaryMetrics(
+                totalSteps: 100,
+                activeDurationSeconds: 3890,
+                liveCadenceSpm: 160,
+                averageCadenceSpm: 160,
+                distanceKm: km,
+                speedKmh: 10,
+                targetBpm: 160,
+                rhythmScorePercent: 100,
+                cadenceBucketsSpm: const [160],
+                splits: splits,
+              ),
+            );
+        expect(run(0.859).headline, ('859', 'meters'));
+        expect(run(21.98).headline, ('21.98', 'kilometers'));
+        expect(dataFor(_emptyMetrics).headline, ('0', 'meters'));
+        expect(run(10).totalTime, '1:04:50');
+
+        // Without splits the whole run is one row; without steps there is none.
+        expect(run(5.03).splits.single.km, '5.03');
+        expect(dataFor(_emptyMetrics).splits, isEmpty);
+
+        final row = run(
+          2,
+          splits: const [
+            RunSplit(endKm: 0.5, lengthKm: 0.5, seconds: 150, steps: 400),
+          ],
+        ).splits.single;
+        expect((row.km, row.pace, row.time), ('0.5', '5:00', '2:30'));
+        expect((row.spm, row.sync), ('160', '100%'));
+      });
+
+      testWidgets('Shared files are large and keep their edges', (
+        tester,
+      ) async {
+        final data = dataFor(_sampleMetrics);
+        Future<(ui.Image, int)> open(Uint8List png) async {
+          final codec = await ui.instantiateImageCodec(png);
+          final image = (await codec.getNextFrame()).image;
+          final pixels = await image.toByteData();
+          return (image, pixels!.getUint8(3)); // Alpha of the first pixel.
+        }
+
+        // Pictures and asset lists that earlier tests started to load would
+        // never finish here.
+        rootBundle.clear();
+        imageCache
+          ..clear()
+          ..clearLiveImages();
+        await tester.runAsync(() async {
+          for (final id in StickerTemplateId.values) {
+            final scene = stickerScene(id, data);
+            final (sticker, stickerCorner) = await open(
+              await renderSharePng(scene, data, margin: 14),
+            );
+            expect(sticker.width, shareExportWidth);
+            expect(
+              sticker.height / sticker.width,
+              closeTo((scene.height + 28) / (scene.width + 28), 0.002),
+            );
+            expect(stickerCorner, 0, reason: 'stickers are transparent');
+
+            final (card, cardCorner) = await open(
+              await renderSharePng(rhythmCardFile(id), data),
+            );
+            expect(card.width, shareExportWidth);
+            expect(cardCorner, 255, reason: 'cards fill the whole file');
+          }
+
+          // The coral, violet and plum of the ribbon must be in the digits, not
+          // only ivory and midnight.
+          final (stride, _) = await open(
+            await renderSharePng(
+              stickerScene(StickerTemplateId.minimalStride, data),
+              data,
+            ),
+          );
+          final pixels = (await stride.toByteData())!;
+          var colourful = 0;
+          for (var i = 0; i < pixels.lengthInBytes; i += 400) {
+            final red = pixels.getUint8(i);
+            final green = pixels.getUint8(i + 1);
+            if (pixels.getUint8(i + 3) == 255 && red - green > 60) colourful++;
+          }
+          expect(colourful, greaterThan(200));
+        });
+      });
+
+      test('Chart lines and bars share one scale', () {
+        final data = dataFor(_sampleMetrics);
+        final chart = data.chart(12);
+        expect(chart.bars, hasLength(12));
+        expect(chart.average, inInclusiveRange(0, 1));
+        expect(chart.zone!.low, lessThan(chart.zone!.high));
+
+        final empty = dataFor(_emptyMetrics).chart(12);
+        expect(empty.bars, isEmpty);
+        expect(empty.average, isNull);
+        expect(empty.zone, isNull);
       });
 
       testWidgets(

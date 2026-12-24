@@ -57,12 +57,7 @@ class ShareCardData {
   final String time;
 
   String get zone => _zone.label;
-  String get zoneSpread =>
-      _zone.low == null ? '--' : '${_zone.high! - _zone.low!}';
   String get peak => _zone.max?.toString() ?? '--';
-  String get rangeLow => _zone.scaleLow?.toString() ?? '--';
-  String get rangeHigh => _zone.scaleHigh?.toString() ?? '--';
-
   String get minimum => _zone.min?.toString() ?? '--';
 
   String tr(String english, String indonesian) =>
@@ -90,9 +85,13 @@ class ShareCardData {
     return v <= 8 ? tr('STABLE', 'STABIL') : tr('VARIED', 'VARIATIF');
   }
 
-  String get consistency {
+  String get consistency => _variationPercent == null
+      ? '--'
+      : '${(consistencyFraction * 100).round()}%';
+
+  double get consistencyFraction {
     final v = _variationPercent;
-    return v == null ? '--' : '${(100 - v).clamp(0, 100).round()}%';
+    return v == null ? 0 : ((100 - v) / 100).clamp(0.0, 1.0);
   }
 
   String get grooveLine {
@@ -105,14 +104,6 @@ class ShareCardData {
     return '$mode • $sync ${tr('in harmonic groove', 'selaras ritme')}';
   }
 
-  /// Lock zone and average cadence as 0..1 positions between
-  /// [rangeLow] and [rangeHigh].
-  double get zoneStart => _zone.position(_zone.low?.toDouble());
-  double get zoneEnd => _zone.position(_zone.high?.toDouble());
-  double get averagePosition => _zone.position(
-    _metrics.averageCadenceSpm > 0 ? _metrics.averageCadenceSpm : null,
-  );
-
   double get syncFraction => _metrics.totalSteps > 0
       ? (_metrics.rhythmScorePercent / 100).clamp(0.0, 1.0)
       : 0.0;
@@ -124,9 +115,18 @@ class ShareCardData {
   /// rest. A faster part is never drawn lower than a slower one.
   /// `rank` (0..1) sets the colour, which keeps the preview's mix of accents
   /// even on a very steady run. Equal parts rank higher near the middle.
-  List<({double level, double rank})> bars(int count) {
+  List<({double level, double rank})> bars(int count) => chart(count).bars;
+
+  /// [bars] with the average cadence and the lock zone on the same height
+  /// scale, so they can be drawn as lines behind the bars.
+  ({
+    List<({double level, double rank})> bars,
+    double? average,
+    ({double low, double high})? zone,
+  })
+  chart(int count) {
     final stems = ShareMetricFormat.sampleStems(_metrics, count: count);
-    if (stems.isEmpty) return const [];
+    if (stems.isEmpty) return (bars: const [], average: null, zone: null);
     final last = math.max(1, stems.length - 1);
     final low = stems.reduce(math.min);
     final high = stems.reduce(math.max);
@@ -146,14 +146,73 @@ class ShareCardData {
       if (high - low < 1) return 0.7;
       final slower = stems.where((s) => s < v).length;
       final equal = stems.where((s) => s == v).length;
-      return 0.5 * (v - low) / (high - low) +
-          0.5 * (slower + (equal - 1) / 2) / last;
+      return (0.5 * (v - low) / (high - low) +
+              0.5 * (slower + (equal - 1) / 2) / last)
+          .clamp(0.0, 1.0);
     }
 
-    return [
-      for (var i = 0; i < stems.length; i++)
-        (level: level(stems[i]), rank: ranks[i]),
-    ];
+    final average = _metrics.averageCadenceSpm;
+    final zoneLow = _zone.low?.toDouble();
+    final zoneHigh = _zone.high?.toDouble();
+    return (
+      bars: [
+        for (var i = 0; i < stems.length; i++)
+          (level: level(stems[i]), rank: ranks[i]),
+      ],
+      average: average > 0 ? level(average) : null,
+      zone: zoneLow == null || zoneHigh == null || zoneHigh - zoneLow < 1
+          ? null
+          : (low: level(zoneLow), high: level(zoneHigh)),
+    );
+  }
+
+  /// Rows of the split tables. A run without splits becomes one row.
+  late final List<ShareSplit> splits = [
+    for (final split in _metrics.splits) _row(split),
+    if (_metrics.splits.isEmpty &&
+        _metrics.totalSteps > 0 &&
+        _metrics.distanceKm > 0.01)
+      _row(
+        RunSplit(
+          endKm: _metrics.distanceKm,
+          lengthKm: _metrics.distanceKm,
+          seconds: _metrics.activeDurationSeconds,
+          steps: _metrics.totalSteps,
+        ),
+      ),
+  ];
+
+  ShareSplit _row(RunSplit split) => ShareSplit(
+    km: split.lengthKm >= 1 && split.endKm == split.endKm.roundToDouble()
+        ? '${split.endKm.round()}'
+        : split.endKm.toStringAsFixed(_metrics.splits.isEmpty ? 2 : 1),
+    secondsPerKm: split.secondsPerKm,
+    quarterPaces: split.quarterPaces,
+    pace: clock(split.secondsPerKm),
+    time: clock(split.seconds),
+    spm: '${split.cadenceSpm.round()}',
+    sync:
+        '${RunMetricsCalculator.calculateRhythmScore(actualSpm: split.cadenceSpm, targetBpm: _metrics.targetBpm).round()}%',
+  );
+
+  /// Duration as `32:40`, or `1:04:50` from one hour.
+  String get totalTime => clock(_metrics.activeDurationSeconds);
+
+  /// The distance as a headline: `10.98 kilometers`, or `340 meters`.
+  (String, String) get headline {
+    final km = _metrics.totalSteps > 0 ? _metrics.distanceKm : 0.0;
+    return km < 1
+        ? ('${(km * 1000).floor()}', tr('meters', 'meter'))
+        : (distance, tr('kilometers', 'kilometer'));
+  }
+
+  static String clock(double seconds) {
+    final total = seconds.round();
+    String two(int value) => value.toString().padLeft(2, '0');
+    final minutes = total ~/ 60;
+    return minutes < 60
+        ? '$minutes:${two(total % 60)}'
+        : '${minutes ~/ 60}:${two(minutes % 60)}:${two(total % 60)}';
   }
 
   static String _formatTime(DateTime t, AppLanguage language) {
@@ -166,6 +225,27 @@ class ShareCardData {
     final today = language == AppLanguage.id ? 'Hari ini' : 'Today';
     return isToday ? '$today, $clock' : '${t.day}/${t.month}, $clock';
   }
+}
+
+/// One row of a split table, ready to print.
+class ShareSplit {
+  const ShareSplit({
+    required this.km,
+    required this.secondsPerKm,
+    required this.quarterPaces,
+    required this.pace,
+    required this.time,
+    required this.spm,
+    required this.sync,
+  });
+
+  final String km;
+  final double secondsPerKm;
+  final List<double> quarterPaces;
+  final String pace;
+  final String time;
+  final String spm;
+  final String sync;
 }
 
 /// Cadence band holding the middle half of the run.
@@ -192,18 +272,6 @@ class _LockZone {
 
   String get label =>
       low == null ? '--' : (low == high ? '$low' : '$low–$high');
-
-  /// Scale with a little room on both sides so the zone never fills the bar.
-  int? get scaleLow => min == null ? null : min! - _margin;
-  int? get scaleHigh => max == null ? null : max! + _margin;
-  int get _margin => math.max(4, ((max! - min!) * 0.15).round());
-
-  double position(double? spm) {
-    final lo = scaleLow;
-    final hi = scaleHigh;
-    if (spm == null || lo == null || hi == null) return 0;
-    return ((spm - lo) / (hi - lo)).clamp(0.0, 1.0);
-  }
 }
 
 class ShareCardLayer {
@@ -219,6 +287,7 @@ class ShareCardScene {
     required this.height,
     required this.layers,
     this.bleed = 90,
+    this.usesPhoto = false,
   });
 
   final double width;
@@ -226,20 +295,28 @@ class ShareCardScene {
 
   /// Room around the card for shadows that fall outside it.
   final double bleed;
+
+  /// True when the card is drawn on the app's runner photo.
+  final bool usesPhoto;
   final List<ShareCardLayer> layers;
 }
-
-ShareCardScene stickerScene(StickerTemplateId id) => switch (id) {
-  StickerTemplateId.auraWave => auraWaveScene,
-  StickerTemplateId.sonicDial => sonicDialScene,
-  StickerTemplateId.minimalStride => minimalStrideScene,
-};
 
 ShareCardScene photoGlassScene(PhotoGlassTemplateId id) => switch (id) {
   PhotoGlassTemplateId.classicWave => classicWaveScene,
   PhotoGlassTemplateId.orbitalNexus => orbitalNexusScene,
   PhotoGlassTemplateId.topoShard => topoShardScene,
 };
+
+/// Pictures used inside the scenes.
+class ShareCardImages {
+  const ShareCardImages._();
+
+  static const logo = AssetImage('assets/images/stradio-logo.png');
+  static const photo = AssetImage('assets/images/runner_bw_artsy_icm.jpg');
+
+  /// Loaded at full size: Full Stride shows it as wide as the whole report.
+  static const ribbon = AssetImage('assets/design/ribbon_tight_corner.png');
+}
 
 /// Paints a [ShareCardScene] at its design size. Wrap it in a `FittedBox` to
 /// scale it for other screens.
@@ -252,6 +329,7 @@ class ShareCardView extends StatefulWidget {
     this.frosted = true,
     this.hasBackdrop = true,
     this.reusePicture = true,
+    this.pictureScale = 1,
   });
 
   final ShareCardScene scene;
@@ -269,19 +347,15 @@ class ShareCardView extends StatefulWidget {
   /// off while exporting, so the file is drawn at full resolution.
   final bool reusePicture;
 
+  /// How much larger or smaller than its own size the scene is shown, so the
+  /// stored picture gets exactly as many pixels as the screen needs.
+  final double pictureScale;
+
   @override
   State<ShareCardView> createState() => _ShareCardViewState();
 }
 
 class _ShareCardViewState extends State<ShareCardView> {
-  static const _logo = AssetImage('assets/images/stradio-logo.png');
-  static const _ribbon = ResizeImage(
-    AssetImage('assets/design/ribbon_tight_corner.png'),
-    width: 640,
-  );
-
-  static const _orb = AssetImage('assets/images/harmonic_orb.jpg');
-
   final Map<ImageProvider, ui.Image> _images = {};
   final Map<ImageStream, ImageStreamListener> _streams = {};
 
@@ -292,6 +366,9 @@ class _ShareCardViewState extends State<ShareCardView> {
   @override
   void didUpdateWidget(ShareCardView old) {
     super.didUpdateWidget(old);
+    if (widget.scene.usesPhoto && !old.scene.usesPhoto) {
+      _load(ShareCardImages.photo);
+    }
     _pictures.allowSnapshotting = widget.reusePicture;
     if (old.scene != widget.scene ||
         old.data != widget.data ||
@@ -304,9 +381,9 @@ class _ShareCardViewState extends State<ShareCardView> {
   @override
   void initState() {
     super.initState();
-    _load(_logo);
-    _load(_ribbon);
-    _load(_orb);
+    _load(ShareCardImages.logo);
+    _load(ShareCardImages.ribbon);
+    if (widget.scene.usesPhoto) _load(ShareCardImages.photo);
   }
 
   void _load(ImageProvider provider) {
@@ -339,6 +416,16 @@ class _ShareCardViewState extends State<ShareCardView> {
 
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(
+        devicePixelRatio: media.devicePixelRatio * widget.pictureScale,
+      ),
+      child: _buildScene(context),
+    );
+  }
+
+  Widget _buildScene(BuildContext context) {
     final scene = widget.scene;
     final bleed = scene.bleed;
     final hasBackdrop = widget.frosted && widget.hasBackdrop;
@@ -388,9 +475,9 @@ class _ShareCardViewState extends State<ShareCardView> {
                       data: widget.data,
                       bleed: bleed,
                       hasBackdrop: hasBackdrop,
-                      logo: _images[_logo],
-                      ribbon: _images[_ribbon],
-                      orb: _images[_orb],
+                      logo: _images[ShareCardImages.logo],
+                      ribbon: _images[ShareCardImages.ribbon],
+                      photo: _images[ShareCardImages.photo],
                     ),
                   ),
                 ),
@@ -486,7 +573,7 @@ class _LayerPainter extends CustomPainter {
     required this.hasBackdrop,
     required this.logo,
     required this.ribbon,
-    required this.orb,
+    required this.photo,
   });
 
   final ShareCardLayer layer;
@@ -495,7 +582,7 @@ class _LayerPainter extends CustomPainter {
   final bool hasBackdrop;
   final ui.Image? logo;
   final ui.Image? ribbon;
-  final ui.Image? orb;
+  final ui.Image? photo;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -506,7 +593,7 @@ class _LayerPainter extends CustomPainter {
         canvas,
         logoImage: logo,
         ribbonImage: ribbon,
-        orbImage: orb,
+        photoImage: photo,
         hasBackdrop: hasBackdrop,
       ),
       data,
@@ -521,7 +608,7 @@ class _LayerPainter extends CustomPainter {
       old.hasBackdrop != hasBackdrop ||
       old.logo != logo ||
       old.ribbon != ribbon ||
-      old.orb != orb;
+      old.photo != photo;
 }
 
 const _coral = Color(0xFFFF765F);
@@ -548,127 +635,6 @@ void paintClassicBars(ShareCardCanvas c, ShareCardData d) {
       h,
       radius: 5 * unit,
       color: color,
-    );
-  }
-}
-
-/// Thin stems shared by Aura Wave (light) and Sonic Dial (dark).
-void paintStems(
-  ShareCardCanvas c,
-  ShareCardData d, {
-  required int count,
-  required double left,
-  required double step,
-  required double bottom,
-  required double minHeight,
-  required double maxHeight,
-  required bool dark,
-}) {
-  final bars = d.bars(count);
-  for (var i = 0; i < bars.length; i++) {
-    final (:level, :rank) = bars[i];
-    final h = minHeight + (maxHeight - minHeight) * level;
-    final accent = rank >= 0.85 ? _coral : (rank >= 0.55 ? _violet : null);
-    final x = left + i * step;
-    if (dark) {
-      c.box(
-        x,
-        bottom - h,
-        3.5,
-        h,
-        radius: 1.75,
-        color: accent ?? Colors.white.withValues(alpha: 0.2),
-        shadows: accent == null
-            ? const []
-            : [ShareShadow(accent.withValues(alpha: 0.55), 0, 0, 9, 0)],
-      );
-    } else {
-      c.box(
-        x,
-        bottom - h,
-        3.5,
-        h,
-        radius: 1.75,
-        color: accent == null ? const Color(0xFFDFD9CE) : null,
-        gradient: accent == null
-            ? null
-            : ShareGradient.linear(
-                0,
-                0,
-                0,
-                h,
-                [accent, accent.withValues(alpha: 0.35)],
-                const [0, 1],
-              ),
-      );
-    }
-  }
-}
-
-/// Minimal Stride cadence bar: lock zone plus a marker at the average.
-void paintRangeBar(ShareCardCanvas c, ShareCardData d, double y) {
-  const left = 34.0;
-  const width = 290.0;
-  final start = left + width * d.zoneStart;
-  final end = math.max(start + 12, left + width * d.zoneEnd);
-  c.clip(left, y, width, 12, 6);
-  c.box(left, y, width, 12, color: Colors.white.withValues(alpha: 0.235));
-  if (d.zoneEnd > 0) {
-    c.box(
-      start,
-      y,
-      end - start,
-      12,
-      radius: 6,
-      gradient: ShareGradient.linear(
-        0,
-        0,
-        end - start,
-        0,
-        const [_coral, Color(0xFFFC745D), _violet],
-        const [0, 0.5, 1],
-      ),
-      shadows: const [ShareShadow(Color(0x99FF765F), 0, 0, 10, 0)],
-    );
-    c.box(
-      left + width * d.averagePosition - 3,
-      y,
-      6,
-      12,
-      radius: 3,
-      color: Colors.white,
-      shadows: const [ShareShadow(Color(0x1A000000), 0, 4, 6, -1)],
-    );
-  }
-  c.unclip();
-}
-
-/// Coral, violet, plum and sand in the proportions of the preview's chart.
-Color summaryBarColor(double rank) => rank >= 0.74
-    ? _coral
-    : rank >= 0.42
-    ? _violet
-    : rank >= 0.15
-    ? const Color(0xFF46509E)
-    : const Color(0xFFDFD9CE);
-
-/// 12 stems of the Cadence Summary chart.
-void paintSummaryStems(ShareCardCanvas c, ShareCardData d) {
-  final bars = d.bars(12);
-  for (var i = 0; i < bars.length; i++) {
-    final (:level, :rank) = bars[i];
-    final h = 39.2 + 72.8 * level;
-    final color = summaryBarColor(rank);
-    c.box(
-      53 + i * 25.5,
-      385 - h,
-      3.5,
-      h,
-      radius: 1.75,
-      color: color,
-      shadows: color == _coral
-          ? const [ShareShadow(Color(0x66FF765F), 0, 0, 8, 0)]
-          : const [],
     );
   }
 }

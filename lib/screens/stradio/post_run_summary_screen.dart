@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -100,6 +101,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen> {
     );
     final s = StradioStrings.of(widget.language);
     final scene = cadenceSummaryScene;
+    final width = MediaQuery.sizeOf(context).width;
 
     return Scaffold(
       backgroundColor: StradioColors.warmIvory,
@@ -116,6 +118,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen> {
                       scene: scene,
                       data: data,
                       frosted: false,
+                      pictureScale: math.min(width, 480) / scene.width,
                       semanticLabel:
                           '${s.cadenceTitle} ${data.spm} spm, '
                           '${data.distance} km, ${data.duration}, '

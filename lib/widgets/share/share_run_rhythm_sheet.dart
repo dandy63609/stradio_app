@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -16,13 +14,14 @@ import '../../screens/stradio/share_studio_screen.dart';
 import '../../theme/stradio_theme.dart';
 import 'rhythm_card_scenes.dart';
 import 'share_card_view.dart';
+import 'share_export.dart';
 import 'share_template_models.dart';
 
 /// Streamlined Share Run Rhythm Bottom Sheet (`Card 12` / `UX-REVISION-HANDOFF.md`).
 ///
 /// Renders:
 /// - Header (`Share Run Rhythm` + `CARD` badge + Close button)
-/// - 3 template chips (`Aura Wave`, `Sonic Dial`, `Minimal Stride`)
+/// - 3 template chips (`Pace Wave`, `Split Dial`, `Full Stride`)
 /// - Centered horizontal carousel with dot indicators
 /// - 2 full-width action pills: `Share Rhythm Card` (PNG + caption) & `Instagram story export 9:16`
 class ShareRunRhythmSheet extends StatefulWidget {
@@ -76,9 +75,6 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
 
   PageController? _pageController;
   double _pageFraction = 0;
-  final Map<StickerTemplateId, GlobalKey> _cardKeys = {
-    for (final t in StickerTemplateId.values) t: GlobalKey(),
-  };
 
   late final ShareCardData _data = ShareCardData(
     metrics: widget.metrics,
@@ -146,26 +142,11 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
   }
 
   Future<File> _renderActiveStickerPng() async {
-    // Let the card redraw at full resolution before the picture is taken.
-    await WidgetsBinding.instance.endOfFrame;
-    final key = _cardKeys[_activeTemplate];
-    final boundary =
-        key?.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    if (boundary == null) {
-      throw StateError('Sticker preview is not ready yet.');
-    }
-    final image = await boundary.toImage(
-      pixelRatio: 1080 / auraRhythmCard.width,
-    );
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    if (byteData == null) {
-      throw StateError('Could not encode PNG image.');
-    }
+    final png = await renderSharePng(rhythmCardFile(_activeTemplate), _data);
     final tempDir = await getTemporaryDirectory();
     final ts = DateTime.now().millisecondsSinceEpoch;
     final file = File('${tempDir.path}/stradio_card_$ts.png');
-    await file.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
+    await file.writeAsBytes(png, flush: true);
     return file;
   }
 
@@ -238,7 +219,7 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
     final s = StradioStrings.of(widget.language);
     final screenH = MediaQuery.sizeOf(context).height;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final carouselHeight = (screenH * 0.42).clamp(240.0, auraRhythmCard.height);
+    final carouselHeight = (screenH * 0.42).clamp(240.0, rhythmCardHeight);
 
     return Container(
       key: const Key('share_run_rhythm_sheet'),
@@ -349,7 +330,7 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
               ),
               const SizedBox(height: 2),
 
-              // 3 Template Pills: Aura Wave · Sonic Dial · Minimal Stride
+              // 3 Template Pills: Pace Wave · Split Dial · Full Stride
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -372,9 +353,9 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final cardWidth =
-                        auraRhythmCard.width *
+                        rhythmCardWidth *
                         carouselHeight /
-                        auraRhythmCard.height;
+                        rhythmCardHeight;
                     return PageView.builder(
                       controller: _controllerFor(
                         cardWidth + _cardGap,
@@ -395,12 +376,12 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
                             height: carouselHeight,
                             child: FittedBox(
                               child: RepaintBoundary(
-                                key: _cardKeys[template],
                                 child: ShareCardView(
                                   scene: rhythmCardScene(template),
                                   data: _data,
                                   frosted: false,
-                                  reusePicture: !_busy,
+                                  pictureScale:
+                                      carouselHeight / rhythmCardHeight,
                                   semanticLabel: _buildCaption(),
                                 ),
                               ),

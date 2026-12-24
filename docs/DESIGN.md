@@ -245,6 +245,8 @@ Depth is achieved through **Daylight Tonal Layering + Optical Liquid Glass Refra
    - Rendered natively in Flutter via `BackdropFilter(ImageFilter.blur(sigmaX: 16, sigmaY: 16))` paired with a 4-stop directional translucent `LinearGradient`, crisp `1.25px` specular white catchlight rim (`rgba(255, 255, 255, 0.62)`), and subtle diagonal corner sheen.
    - **Update (performance):** `GlassSurface` no longer uses `BackdropFilter`. It draws a pre-blurred photo once and reuses it. Live blur remains only inside the exported Photo Glass share cards. Do not add `BackdropFilter` to any other screen.
    - **Update (share cards):** the six cards and the Cadence Summary are painted from measurements of the HTML preview (`share_card_scenes.dart`, `cadence_summary_scene.dart`). The preview is the source of truth.
+   - **Update (card graphics, v0.1.10):** the Cadence Summary uses detailed vector graphics from `share_card_graphics.dart` (chart with lock zone and average line, sync ring, glass sphere, tiles). For these graphics this file is the source of truth, not the HTML preview. The Photo Glass cards still follow the preview.
+   - **Update (run reports, v0.1.10):** the three run reports have no card, glass or pills around them. See section 8.
    - `shaders/liquid_glass.frag` is an archived experiment and is no longer bundled.
    - **Accessibility Fallback:** Under `prefers-reduced-transparency: reduce` (or high-contrast toggle), optical glass disables blur/translucency and renders as solid `{colors.surface-card}` (`#FAF7F2`) with a `1px` `{colors.border-subtle}` (`#DFD9CE`) border.
 4. **Layer 3 (Midnight Anchor Pill):** Solid `{colors.midnight}` (`#191923`) pill dock at the bottom of the viewport, creating crisp figure-ground separation.
@@ -298,7 +300,7 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
 - **Purpose:** Supplies the high-contrast multi-layered soundwave curves (`assets/design/stradio_ribbon_vector.svg`, `ribbon_tight_duo.png`) that pass behind the Liquid Glass lenses so the SDF edge refraction has rich chromatic contours to bend.
 
 ### 8. Share Rhythm Modal & 9:16 Story Card Suite (`7b5582113012427782ee0b7b0f91e01a`, `story_06` to `story_14`)
-- **Share Rhythm Modal (`7b5582113012427782ee0b7b0f91e01a`):** Clean, streamlined frosted share sheet constrained strictly to the `390px` mobile viewport (`overflow-x: hidden`, zero right-edge button or text clipping) displaying a scrollbar-free proportional card preview carousel (`244px` cards: `Aura Wave`, `Sonic Dial`, `Minimal Stride`) directly above **only two primary actions** (no redundant `Quick Share` icon grid):
+- **Share Rhythm Modal (`7b5582113012427782ee0b7b0f91e01a`):** Clean, streamlined frosted share sheet constrained strictly to the `390px` mobile viewport (`overflow-x: hidden`, zero right-edge button or text clipping) displaying a scrollbar-free proportional card preview carousel (`244px` cards: `Pace Wave`, `Split Dial`, `Full Stride`) directly above **only two primary actions** (no redundant `Quick Share` icon grid):
   1. **`Share Rhythm Card`** (solid Midnight pill): Triggers the native OS share sheet (`share_plus` / Android Intent / iOS `UIActivityViewController`) with **both** the rendered Rhythm Card image **and** a pre-composed run summary message/caption automatically included so sharing to WhatsApp, Telegram, or Messages works in one tap.
   2. **`Instagram story export 9:16`** (light pill): Opens the full 9:16 Story Export suite (`Transparent Sticker` / `Photo Glass`).
 - **Purpose:** Lets the runner switch between **Transparent Sticker / Liquid Glass** and **Photo Glass** in the top 2-option navbar pill (`Transparent Sticker | Photo Glass`), plus toggle card themes in the sub-navbar below.
@@ -309,9 +311,13 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
   - *Depth:* plum-tinted shadow outside the shape only (`glassShadow`). The Orbital Nexus dial shadow is drawn under the numbers. Topo Shard tiles are raised glass (`glassTile`).
   - *No photo:* with the `None` backdrop or high contrast the glass gets a solid fill (`#FAF7F2` at 95% or `#232130` at 85%), because there is nothing to frost.
 - **Transparent Sticker & Liquid Glass Series:**
-  - `story_06_aura_wave` (`16178858045008238785`): Frosted Alabaster sticker with 20 cadence stem bars and bottom acoustic ribbon wave.
-  - `story_07_sonic_dial` (`0d39adbba7224c97bea508340ae544d0`): Smoked Obsidian sticker with circular Cadence Resonance Dial (`156 SPM`).
-  - `story_08_minimal_stride` (`9d02cbeb94854c8c90764045553d5dce`): Smoked Obsidian sticker with horizontal Cadence Range Consistency bar (`154-160 Lock Zone`).
+  The three run reports (`sticker_card_scenes.dart`) replace `story_06` to `story_08`. The drawing itself is the report. Type is Sora and Inter in sentence case, colours come from the palette above, and every value comes from the recorded steps. Heart rate and elevation are not measured, so they are never shown.
+  - **Pace Wave** (was Aura Wave): the run as a soundwave. Four `3.8px` stems per split, one for each quarter, mirrored around the centre. Wider is faster. Coral, violet and plum mark fast, middle and slow.
+  - **Split Dial** (was Sonic Dial): the splits around the compass dial of the run screen, clockwise from the top. Further out is faster, the fastest split is coral. Distance and time sit in the midnight disc.
+  - **Full Stride** (was Minimal Stride): the exact distance in Sora ExtraBold, filled with the ribbon wave.
+  - *Ink:* ivory on photos and dark backgrounds, midnight in daylight (`ReportInk`). The share sheet prints Pace Wave and Full Stride on warm ivory and Split Dial on midnight (`rhythm_card_scenes.dart`).
+  - *Splits:* 1 km. Shorter runs use 100, 200 or 500 m, longer runs 2 or 5 km, so there are never more than 21.
+  - *Shared file:* `renderSharePng` draws the report straight into a `1440px` wide PNG, independent of the phone's screen. Stickers are transparent. Cards fill the file with square corners, because apps that convert to JPEG turn transparent corners black.
   - *Retired Designs (Removed per user directive):* `story_09_glass_pods` (Bento capsule cluster), `story_10_biometric_hud` (Dual dark-indigo HUD pods), and `story_11_fluid_pebble` (Asymmetric pebble) have been completely removed from the product design plan in favor of the canonical Google Stitch daylight liquid glass system.
 - **Photo Glass Dynamic Tint Series (`story_12` to `story_14`):**
   - Selecting `Photo Glass` reveals the Photo Glass options (`Classic Wave | Orbital Nexus | Topo Shard`) and the bottom **Horizontal Photo Carousel Strip** (`None`, `+ Add` custom photo upload, active photo thumbnail with `#FF765F` ring, and preset backdrops).

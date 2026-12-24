@@ -22,6 +22,31 @@ class SensorHealthReport {
   bool get isHealthy => sampleDrops == 0 && sampleCount > 0;
 }
 
+/// One equal part of a run, usually a kilometre.
+class RunSplit {
+  const RunSplit({
+    required this.endKm,
+    required this.lengthKm,
+    required this.seconds,
+    required this.steps,
+    this.quarterPaces = const [],
+  });
+
+  /// Distance from the start of the run to the end of this part.
+  final double endKm;
+  final double lengthKm;
+  final double seconds;
+  final int steps;
+
+  /// Seconds per kilometre in each quarter of this part.
+  final List<double> quarterPaces;
+
+  double get secondsPerKm => lengthKm > 0 ? seconds / lengthKm : 0;
+
+  double get cadenceSpm =>
+      seconds > 0 ? (steps * 60 / seconds).clamp(0.0, 260.0) : 0;
+}
+
 /// Complete user-facing and research metrics for an active or completed run.
 class RunSummaryMetrics {
   const RunSummaryMetrics({
@@ -34,6 +59,7 @@ class RunSummaryMetrics {
     required this.targetBpm,
     required this.rhythmScorePercent,
     required this.cadenceBucketsSpm,
+    this.splits = const [],
   });
 
   final int totalSteps;
@@ -47,6 +73,10 @@ class RunSummaryMetrics {
 
   /// Time-bucketed cadence series (in SPM) for the Post-Run consistency chart.
   final List<double> cadenceBucketsSpm;
+
+  /// The run in equal parts. Empty when not every step is known, for example
+  /// after recovering a run.
+  final List<RunSplit> splits;
 
   String get formattedDuration {
     final totalSecs = activeDurationSeconds.round();
@@ -331,6 +361,94 @@ class RunMetricsCalculator {
     ];
   }
 
+  /// Length of one split: a kilometre, shorter for short runs and longer when a
+  /// very long run would give more rows than fit on a card.
+  static double splitLengthKm(double distanceKm) {
+    if (distanceKm < 0.6) return 0.1;
+    if (distanceKm < 1.5) return 0.2;
+    if (distanceKm < 3) return 0.5;
+    if (distanceKm < 22) return 1;
+    return distanceKm < 44 ? 2 : 5;
+  }
+
+  /// Divides a run into equal parts using the same step distances as
+  /// [estimateRunDistanceKm]. A last part that is not complete is left out.
+  static List<RunSplit> computeSplits({
+    required List<DetectionEvent> detections,
+    required int totalSteps,
+    required Activity activity,
+    required double activeDurationSeconds,
+    double? heightCm,
+  }) {
+    if (detections.length < 2 || detections.length != totalSteps) {
+      return const [];
+    }
+    final estimator = StepDistanceEstimator(
+      fallbackActivity: activity,
+      heightCm: heightCm,
+    );
+    final distances = <double>[];
+    for (final step in detections) {
+      estimator.addStep(step);
+      distances.add(estimator.distanceKm);
+    }
+
+    // Step timestamps keep running during a pause, the run timer does not. Long
+    // gaps between steps therefore only count for the time the timer has left.
+    double gapAt(int i) => math.max(
+      0,
+      (detections[i].peakTimestampNs - detections[i - 1].peakTimestampNs) / 1e9,
+    );
+    const longGap = StepDistanceEstimator._maxStepGapNs / 1e9;
+    var moving = 0.0;
+    var waiting = 0.0;
+    for (var i = 1; i < detections.length; i++) {
+      final gap = gapAt(i);
+      gap > longGap ? waiting += gap : moving += gap;
+    }
+    final waitingShare = waiting > 0
+        ? ((activeDurationSeconds - moving) / waiting).clamp(0.0, 1.0)
+        : 0.0;
+
+    final length = splitLengthKm(distances.last);
+    // Measured in quarters, which are then joined four at a time.
+    final quarter = length / 4;
+    final quarters = <({double seconds, int steps})>[];
+    var time = 0.0;
+    var quarterStart = 0.0;
+    var steps = 1;
+    for (var i = 1; i < detections.length; i++) {
+      final gap = gapAt(i);
+      final before = time;
+      time += gap > longGap ? gap * waitingShare : gap;
+      steps++;
+      final end = (quarters.length + 1) * quarter;
+      if (distances[i] < end) continue;
+      // The line is crossed somewhere within this step.
+      final stride = distances[i] - distances[i - 1];
+      final part = stride > 0 ? (end - distances[i - 1]) / stride : 1.0;
+      final crossing = before + (time - before) * part.clamp(0.0, 1.0);
+      quarters.add((seconds: crossing - quarterStart, steps: steps));
+      quarterStart = crossing;
+      steps = 0;
+    }
+
+    return [
+      for (var i = 0; i + 4 <= quarters.length; i += 4)
+        RunSplit(
+          endKm: (i ~/ 4 + 1) * length,
+          lengthKm: length,
+          seconds: quarters
+              .sublist(i, i + 4)
+              .fold(0, (sum, q) => sum + q.seconds),
+          steps: quarters.sublist(i, i + 4).fold(0, (sum, q) => sum + q.steps),
+          quarterPaces: [
+            for (final q in quarters.sublist(i, i + 4)) q.seconds / quarter,
+          ],
+        ),
+    ];
+  }
+
   /// Evaluates complete [RunSummaryMetrics] for live display or post-run summary.
   static RunSummaryMetrics computeSummary({
     required List<DetectionEvent> detections,
@@ -406,6 +524,13 @@ class RunMetricsCalculator {
       targetBpm: resolvedBpm,
       rhythmScorePercent: rhythmScore,
       cadenceBucketsSpm: buckets,
+      splits: computeSplits(
+        detections: detections,
+        totalSteps: totalSteps,
+        activity: activity,
+        activeDurationSeconds: durationSec,
+        heightCm: heightCm,
+      ),
     );
   }
 

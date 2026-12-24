@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'share_card_canvas.dart';
+import 'share_card_graphics.dart';
 import 'share_card_view.dart';
 
-// Cadence Summary page measured from card 11 of
-// `docs/mockups/daylight-minimal-screens.html`.
+// Cadence Summary page. The layout was measured from card 11 of
+// `docs/mockups/daylight-minimal-screens.html`; the graphics in the tiles are
+// drawn with `ShareCardGraphics`.
 
-/// cadenceSummaryScene: generated from the HTML preview, 390 x 822.
 final ShareCardScene cadenceSummaryScene = ShareCardScene(
   width: 390,
   height: 822,
@@ -57,20 +58,15 @@ final ShareCardScene cadenceSummaryScene = ShareCardScene(
           spacing: -0.7,
           width: 101.78,
         );
-        c.box(197.17, 27, 124.83, 22, radius: 11, color: Color(0xFFEAE4DC));
-        c.box(207.17, 35, 6, 6, radius: 3, color: Color(0xFFFC745D));
-        c.text(
+        c.pill(
           d.time.toUpperCase(),
-          312,
-          42,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF191923),
-          spacing: 0.55,
+          366,
+          25,
           align: 1,
-          width: 92.83,
-          maxWidth: 96,
+          height: 26,
+          spacing: 0.55,
+          dark: false,
+          mark: (x, y) => c.dot(x, y, 3, cardCoral),
         );
         c.text(
           d.tr('Cadence', 'Kadens'),
@@ -94,16 +90,7 @@ final ShareCardScene cadenceSummaryScene = ShareCardScene(
           spacing: -0.56,
           width: 65.03,
         );
-        c.box(
-          229.48,
-          76,
-          136.52,
-          34,
-          radius: 17,
-          color: Color(0xD9FAF7F2),
-          borderWidth: 1,
-          borderColor: Color(0xFFDFD9CE),
-        );
+        c.tile(229.48, 76, 136.52, 34, 17, dark: false);
         c.path(
           'M249.48 97.67Q248.78 97.11 247.96 96.81Q247.15 96.5 246.27 96.5Q245.66 96.5 245.07 96.66Q244.48 96.82 243.94 97.11Q243.63 97.27 243.35 97.1Q243.06 96.92 243.06 96.59L243.06 89.56Q243.06 89.4 243.14 89.25Q243.22 89.11 243.38 89.03Q244.05 88.68 244.78 88.51Q245.51 88.33 246.27 88.33Q247.12 88.33 247.93 88.55Q248.74 88.77 249.48 89.21L249.48 96.27Q250.22 95.8 251.04 95.57Q251.86 95.33 252.69 95.33Q253.21 95.33 253.72 95.42Q254.22 95.51 254.73 95.68Q254.73 95.68 254.73 95.68Q254.73 95.68 254.73 95.68L254.73 88.68Q254.95 88.76 255.16 88.84Q255.37 88.92 255.58 89.03Q255.74 89.11 255.82 89.25Q255.9 89.4 255.9 89.56L255.9 96.59Q255.9 96.92 255.61 97.1Q255.33 97.27 255.02 97.11Q254.48 96.82 253.89 96.66Q253.3 96.5 252.69 96.5Q251.81 96.5 251 96.81Q250.18 97.11 249.48 97.67ZM250.65 94.75L250.65 89.21L253.56 86.29L253.56 92.12ZM248.31 95.7L248.31 89.92Q247.83 89.72 247.31 89.61Q246.8 89.5 246.27 89.5Q245.73 89.5 245.22 89.6Q244.71 89.7 244.23 89.91Q244.23 89.91 244.23 89.91Q244.23 89.91 244.23 89.91L244.23 95.7Q244.23 95.7 244.23 95.7Q244.23 95.7 244.23 95.7Q244.74 95.51 245.24 95.42Q245.75 95.33 246.27 95.33Q246.8 95.33 247.3 95.42Q247.8 95.51 248.31 95.7ZM248.31 95.7Q248.31 95.7 248.31 95.7Q248.31 95.7 248.31 95.7Q248.31 95.7 248.31 95.7Q248.31 95.7 248.31 95.7Q248.31 95.7 248.31 95.7Q248.31 95.7 248.31 95.7L248.31 89.92Q248.31 89.92 248.31 89.92Q248.31 89.92 248.31 89.92Q248.31 89.92 248.31 89.92Q248.31 89.92 248.31 89.92Q248.31 89.92 248.31 89.92Q248.31 89.92 248.31 89.92Z',
           fill: Color(0xFF625D72),
@@ -119,7 +106,7 @@ final ShareCardScene cadenceSummaryScene = ShareCardScene(
           spacing: 0.55,
           width: 90.5,
         );
-        c.box(24, 149, 8, 8, radius: 4, color: Color(0xFFFC745D));
+        c.dot(28, 153.5, 3.6, cardCoral);
         c.text(
           d.grooveLine,
           40,
@@ -166,313 +153,41 @@ final ShareCardScene cadenceSummaryScene = ShareCardScene(
           align: 0.5,
           width: 131.62,
         );
+        _paintChartTile(c, d);
+        _paintTempoTile(c, d);
+        _paintRefractionTile(c, d);
+        // Lets the background end softly on phones taller than the page.
         c.box(
-          24,
-          252,
-          342,
-          189,
-          radius: 32,
-          color: Color(0xCCEAE4DC),
-          borderWidth: 1,
-          borderColor: Color(0x99DFD9CE),
+          0,
+          782,
+          390,
+          40,
+          gradient: const ShareGradient.linear(
+            0,
+            0,
+            0,
+            40,
+            [Color(0x00F5F0E8), Color(0xFFF5F0E8)],
+            [0, 0.9],
+          ),
         );
-        paintSummaryStems(c, d);
-        c.box(45, 397, 300, 1, color: Color(0x4CDFD9CE));
-        c.text(
-          'min. ${d.minimum} spm',
-          49,
-          417,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 0.44,
-          width: 72.78,
-        );
-        c.box(182.19, 411, 4, 4, radius: 2, color: Color(0x66625D72));
-        c.box(190.19, 411, 4, 4, radius: 2, color: Color(0x66625D72));
-        c.box(198.19, 411, 4, 4, radius: 2, color: Color(0x66625D72));
-        c.text(
-          '${d.tr('max.', 'maks.')} ${d.peak} spm',
-          341,
-          417,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 0.44,
-          align: 1,
-          width: 78.42,
-        );
-        c.box(
-          24,
-          453,
-          164,
-          269,
-          radius: 32,
-          color: Color(0xFFFAF7F2),
-          borderWidth: 1,
-          borderColor: Color(0xFFDFD9CE),
-        );
-        c.box(41, 470, 58.38, 28, radius: 14, color: Color(0xFFEAE4DC));
-        c.text(
-          'TEMPO',
-          49,
-          490,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF191923),
-          spacing: 0.55,
-          width: 42.38,
-        );
-        c.text(
-          d.stability,
-          99.38,
-          481,
-          font: 'Inter',
-          size: 11,
-          weight: 400,
-          color: Color(0xFF625D72),
-          spacing: 0.55,
-          width: 44.09,
-        );
-        c.text(
-          d.variation,
-          99.38,
-          495,
-          font: 'Inter',
-          size: 11,
-          weight: 400,
-          color: Color(0xFF625D72),
-          spacing: 0.55,
-          width: 26.45,
-        );
-        c.text(
-          d.tr('Duration', 'Durasi'),
-          41,
-          520,
-          font: 'Inter',
-          size: 12,
-          weight: 500,
-          color: Color(0xFF625D72),
-          width: 48.86,
-        );
-        c.text(
-          d.duration,
-          41,
-          544,
-          font: 'Sora',
-          size: 20,
-          weight: 500,
-          color: Color(0xFF191923),
-          spacing: -0.5,
-          width: 55.73,
-        );
-        c.text(
-          d.tr('Distance', 'Jarak'),
-          41,
-          574,
-          font: 'Inter',
-          size: 12,
-          weight: 500,
-          color: Color(0xFF625D72),
-          width: 50.3,
-        );
-        c.text(
-          d.distance,
-          41,
-          598,
-          font: 'Sora',
-          size: 20,
-          weight: 500,
-          color: Color(0xFF191923),
-          spacing: -0.5,
-          width: 41.42,
-        );
-        c.text(
-          'km',
-          86.38,
-          598,
-          font: 'Sora',
-          size: 12,
-          weight: 400,
-          color: Color(0xFF625D72),
-          spacing: -0.5,
-          width: 17.5,
-          follow: true,
-        );
-        c.text(
-          'Pace',
-          41,
-          628,
-          font: 'Inter',
-          size: 12,
-          weight: 500,
-          color: Color(0xFF625D72),
-          width: 28.44,
-        );
-        c.text(
-          d.pace,
-          41,
-          652,
-          font: 'Sora',
-          size: 20,
-          weight: 500,
-          color: Color(0xFF191923),
-          spacing: -0.5,
-          width: 36.84,
-        );
-        c.text(
-          '/km',
-          81.78,
-          652,
-          font: 'Sora',
-          size: 12,
-          weight: 400,
-          color: Color(0xFF625D72),
-          spacing: -0.5,
-          width: 21.13,
-          follow: true,
-        );
-        c.box(41, 668, 130, 1, color: Color(0x80DFD9CE));
-        c.text(
-          d.tr('STRIDE', 'KONSISTENSI'),
-          41,
-          688,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 0.44,
-          width: 41.81,
-        );
-        c.text(
-          d.tr('CONSISTENCY', 'LANGKAH'),
-          41,
-          702,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 0.44,
-          width: 85.27,
-        );
-        c.text(
-          d.consistency,
-          171,
-          696,
-          font: 'Inter',
-          size: 13,
-          weight: 600,
-          color: Color(0xFF191923),
-          align: 1,
-          width: 29.7,
-        );
-        c.box(
-          202,
-          453,
-          164,
-          269,
-          radius: 32,
-          color: Color(0xFFFAF7F2),
-          borderWidth: 1,
-          borderColor: Color(0xFFDFD9CE),
-        );
-        c.clip(202, 453, 164, 269, 32);
-        c.text(
-          'HARMONIC',
-          245.05,
-          481,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 0.55,
-          width: 65.89,
-        );
-        c.text(
-          'REFRACTION',
-          240.11,
-          495,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 0.55,
-          width: 75.77,
-        );
-        c.path(
-          'M338.48 485.25Q338.38 485.25 338.31 485.18Q338.23 485.1 338.23 485Q338.23 484.9 338.31 484.82Q338.38 484.75 338.48 484.75Q338.58 484.75 338.66 484.82Q338.73 484.9 338.73 485Q338.73 485.1 338.66 485.18Q338.58 485.25 338.48 485.25ZM338.48 483.25Q338.38 483.25 338.31 483.18Q338.23 483.1 338.23 483Q338.23 482.9 338.31 482.82Q338.38 482.75 338.48 482.75Q338.58 482.75 338.66 482.82Q338.73 482.9 338.73 483Q338.73 483.1 338.66 483.18Q338.58 483.25 338.48 483.25ZM339.98 487.5Q339.77 487.5 339.62 487.36Q339.48 487.21 339.48 487Q339.48 486.79 339.62 486.64Q339.77 486.5 339.98 486.5Q340.19 486.5 340.34 486.64Q340.48 486.79 340.48 487Q340.48 487.21 340.34 487.36Q340.19 487.5 339.98 487.5ZM339.98 485.5Q339.77 485.5 339.62 485.36Q339.48 485.21 339.48 485Q339.48 484.79 339.62 484.64Q339.77 484.5 339.98 484.5Q340.19 484.5 340.34 484.64Q340.48 484.79 340.48 485Q340.48 485.21 340.34 485.36Q340.19 485.5 339.98 485.5ZM339.98 483.5Q339.77 483.5 339.62 483.36Q339.48 483.21 339.48 483Q339.48 482.79 339.62 482.64Q339.77 482.5 339.98 482.5Q340.19 482.5 340.34 482.64Q340.48 482.79 340.48 483Q340.48 483.21 340.34 483.36Q340.19 483.5 339.98 483.5ZM339.98 481.5Q339.77 481.5 339.62 481.36Q339.48 481.21 339.48 481Q339.48 480.79 339.62 480.64Q339.77 480.5 339.98 480.5Q340.19 480.5 340.34 480.64Q340.48 480.79 340.48 481Q340.48 481.21 340.34 481.36Q340.19 481.5 339.98 481.5ZM341.98 485.75Q341.67 485.75 341.45 485.53Q341.23 485.31 341.23 485Q341.23 484.69 341.45 484.47Q341.67 484.25 341.98 484.25Q342.29 484.25 342.51 484.47Q342.73 484.69 342.73 485Q342.73 485.31 342.51 485.53Q342.29 485.75 341.98 485.75ZM341.98 483.75Q341.67 483.75 341.45 483.53Q341.23 483.31 341.23 483Q341.23 482.69 341.45 482.47Q341.67 482.25 341.98 482.25Q342.29 482.25 342.51 482.47Q342.73 482.69 342.73 483Q342.73 483.31 342.51 483.53Q342.29 483.75 341.98 483.75ZM341.98 487.5Q341.77 487.5 341.62 487.36Q341.48 487.21 341.48 487Q341.48 486.79 341.62 486.64Q341.77 486.5 341.98 486.5Q342.19 486.5 342.34 486.64Q342.48 486.79 342.48 487Q342.48 487.21 342.34 487.36Q342.19 487.5 341.98 487.5ZM341.98 481.5Q341.77 481.5 341.62 481.36Q341.48 481.21 341.48 481Q341.48 480.79 341.62 480.64Q341.77 480.5 341.98 480.5Q342.19 480.5 342.34 480.64Q342.48 480.79 342.48 481Q342.48 481.21 342.34 481.36Q342.19 481.5 341.98 481.5ZM341.98 488.75Q341.88 488.75 341.81 488.68Q341.73 488.6 341.73 488.5Q341.73 488.4 341.81 488.32Q341.88 488.25 341.98 488.25Q342.08 488.25 342.16 488.32Q342.23 488.4 342.23 488.5Q342.23 488.6 342.16 488.68Q342.08 488.75 341.98 488.75ZM341.98 479.75Q341.88 479.75 341.81 479.68Q341.73 479.6 341.73 479.5Q341.73 479.4 341.81 479.32Q341.88 479.25 341.98 479.25Q342.08 479.25 342.16 479.32Q342.23 479.4 342.23 479.5Q342.23 479.6 342.16 479.68Q342.08 479.75 341.98 479.75ZM343.98 485.75Q343.67 485.75 343.45 485.53Q343.23 485.31 343.23 485Q343.23 484.69 343.45 484.47Q343.67 484.25 343.98 484.25Q344.29 484.25 344.51 484.47Q344.73 484.69 344.73 485Q344.73 485.31 344.51 485.53Q344.29 485.75 343.98 485.75ZM343.98 483.75Q343.67 483.75 343.45 483.53Q343.23 483.31 343.23 483Q343.23 482.69 343.45 482.47Q343.67 482.25 343.98 482.25Q344.29 482.25 344.51 482.47Q344.73 482.69 344.73 483Q344.73 483.31 344.51 483.53Q344.29 483.75 343.98 483.75ZM343.98 487.5Q343.77 487.5 343.62 487.36Q343.48 487.21 343.48 487Q343.48 486.79 343.62 486.64Q343.77 486.5 343.98 486.5Q344.19 486.5 344.34 486.64Q344.48 486.79 344.48 487Q344.48 487.21 344.34 487.36Q344.19 487.5 343.98 487.5ZM343.98 481.5Q343.77 481.5 343.62 481.36Q343.48 481.21 343.48 481Q343.48 480.79 343.62 480.64Q343.77 480.5 343.98 480.5Q344.19 480.5 344.34 480.64Q344.48 480.79 344.48 481Q344.48 481.21 344.34 481.36Q344.19 481.5 343.98 481.5ZM343.98 488.75Q343.88 488.75 343.81 488.68Q343.73 488.6 343.73 488.5Q343.73 488.4 343.81 488.32Q343.88 488.25 343.98 488.25Q344.08 488.25 344.16 488.32Q344.23 488.4 344.23 488.5Q344.23 488.6 344.16 488.68Q344.08 488.75 343.98 488.75ZM343.98 479.75Q343.88 479.75 343.81 479.68Q343.73 479.6 343.73 479.5Q343.73 479.4 343.81 479.32Q343.88 479.25 343.98 479.25Q344.08 479.25 344.16 479.32Q344.23 479.4 344.23 479.5Q344.23 479.6 344.16 479.68Q344.08 479.75 343.98 479.75ZM345.98 487.5Q345.77 487.5 345.62 487.36Q345.48 487.21 345.48 487Q345.48 486.79 345.62 486.64Q345.77 486.5 345.98 486.5Q346.19 486.5 346.34 486.64Q346.48 486.79 346.48 487Q346.48 487.21 346.34 487.36Q346.19 487.5 345.98 487.5ZM345.98 485.5Q345.77 485.5 345.62 485.36Q345.48 485.21 345.48 485Q345.48 484.79 345.62 484.64Q345.77 484.5 345.98 484.5Q346.19 484.5 346.34 484.64Q346.48 484.79 346.48 485Q346.48 485.21 346.34 485.36Q346.19 485.5 345.98 485.5ZM345.98 483.5Q345.77 483.5 345.62 483.36Q345.48 483.21 345.48 483Q345.48 482.79 345.62 482.64Q345.77 482.5 345.98 482.5Q346.19 482.5 346.34 482.64Q346.48 482.79 346.48 483Q346.48 483.21 346.34 483.36Q346.19 483.5 345.98 483.5ZM345.98 481.5Q345.77 481.5 345.62 481.36Q345.48 481.21 345.48 481Q345.48 480.79 345.62 480.64Q345.77 480.5 345.98 480.5Q346.19 480.5 346.34 480.64Q346.48 480.79 346.48 481Q346.48 481.21 346.34 481.36Q346.19 481.5 345.98 481.5ZM347.48 485.25Q347.38 485.25 347.31 485.18Q347.23 485.1 347.23 485Q347.23 484.9 347.31 484.82Q347.38 484.75 347.48 484.75Q347.58 484.75 347.66 484.82Q347.73 484.9 347.73 485Q347.73 485.1 347.66 485.18Q347.58 485.25 347.48 485.25ZM347.48 483.25Q347.38 483.25 347.31 483.18Q347.23 483.1 347.23 483Q347.23 482.9 347.31 482.82Q347.38 482.75 347.48 482.75Q347.58 482.75 347.66 482.82Q347.73 482.9 347.73 483Q347.73 483.1 347.66 483.18Q347.58 483.25 347.48 483.25Z',
-          fill: Color(0xFF625D72),
-        );
-        c.box(219, 678, 130, 1, color: Color(0x80DFD9CE));
-        c.text(
-          d.tr('STEPS', 'LANGKAH'),
-          219,
-          700,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 0.44,
-          width: 63.11,
-        );
-        c.text(
-          d.steps,
-          349,
-          701,
-          font: 'Inter',
-          size: 13,
-          weight: 600,
-          color: Color(0xFF191923),
-          align: 1,
-          width: 30.05,
-        );
-        c.orb(220, 526, 128);
-        c.text(
-          'SYNC',
-          266.06,
-          573,
-          font: 'Inter',
-          size: 11,
-          weight: 600,
-          color: Color(0xFF625D72),
-          spacing: 1.1,
-          width: 35.86,
-        );
-        c.text(
-          d.sync,
-          283.99,
-          594,
-          font: 'Sora',
-          size: 18,
-          weight: 600,
-          color: Color(0xFF191923),
-          spacing: -0.36,
-          align: 0.5,
-          width: 38.75,
-        );
-        c.text(
-          'Groove',
-          261.81,
-          614,
-          font: 'Inter',
-          size: 13,
-          weight: 400,
-          color: Color(0xFF625D72),
-          width: 44.36,
-        );
-        c.unclip();
         c.box(
           24,
           742,
           342,
           56,
           radius: 28,
-          color: Color(0xFF1B1B25),
-          shadows: const [ShareShadow(Color(0x0D000000), 0, 1, 2, 0)],
+          gradient: const ShareGradient.linear(
+            0,
+            0,
+            342,
+            56,
+            [Color(0xFF302E45), Color(0xFF191923), Color(0xFF211D35)],
+            [0, 0.55, 1],
+          ),
+          shadows: const [ShareShadow(Color(0x6617122B), 0, 12, 24, -6)],
         );
+        c.tile(24, 742, 342, 56, 28, dark: true);
         c.text(
           d.tr('New run', 'Lari baru'),
           56,
@@ -483,7 +198,7 @@ final ShareCardScene cadenceSummaryScene = ShareCardScene(
           color: Color(0xFFF5F0E8),
           width: 60.2,
         );
-        c.box(304, 751, 38, 38, radius: 19, color: Color(0xFFFAF7F2));
+        c.box(304, 751, 38, 38, radius: 19, color: const Color(0xFFFFFDFA));
         c.path(
           'M325.78 770.67L317.67 770.67L317.67 769.33L325.78 769.33L322.05 765.6L323 764.67L328.33 770L323 775.33L322.05 774.4Z',
           fill: Color(0xFF191923),
@@ -492,3 +207,170 @@ final ShareCardScene cadenceSummaryScene = ShareCardScene(
     ),
   ],
 );
+
+void _caps(
+  ShareCardCanvas c,
+  String value,
+  double x,
+  double baseline, {
+  double align = 0,
+  double size = 10,
+}) => c.label(
+  value,
+  x,
+  baseline,
+  size: size,
+  weight: 600,
+  spacing: 0.6,
+  align: align,
+  color: cardMuted,
+);
+
+void _paintChartTile(ShareCardCanvas c, ShareCardData d) {
+  c.tile(24, 252, 342, 189, 30, dark: false);
+  c.cadenceChart(
+    d,
+    count: 12,
+    left: 50,
+    right: 340,
+    top: 288,
+    bottom: 394,
+    barWidth: 10,
+    dark: false,
+  );
+  c.label('min. ${d.minimum}', 46, 424, size: 11, color: cardMuted);
+  c.label(
+    '${d.tr('Lock zone', 'Zona lock')} ${d.zone} spm',
+    195,
+    424,
+    size: 11,
+    weight: 600,
+    align: 0.5,
+    color: const Color(0xFFB53D28),
+  );
+  c.label(
+    '${d.tr('max.', 'maks.')} ${d.peak}',
+    344,
+    424,
+    size: 11,
+    align: 1,
+    color: cardMuted,
+  );
+}
+
+void _paintTempoTile(ShareCardCanvas c, ShareCardData d) {
+  c.tile(24, 453, 164, 269, 30, dark: false);
+  _caps(c, 'TEMPO', 42, 482);
+  if (d.variation.isNotEmpty) {
+    c.pill(
+      // The Indonesian word is too long to share the line with the number.
+      d.tr('${d.stability} ${d.variation}', d.variation).trim(),
+      172,
+      468,
+      align: 1,
+      height: 21,
+      size: 9,
+      dark: false,
+      color: const Color(0xFF6A55AE),
+    );
+  }
+  final rows = [
+    (d.tr('Duration', 'Durasi'), d.duration, '', cardCoral),
+    (d.tr('Distance', 'Jarak'), d.distance, 'km', cardViolet),
+    ('Pace', d.pace, '/km', cardPlum),
+  ];
+  for (var i = 0; i < rows.length; i++) {
+    final (name, value, unit, color) = rows[i];
+    final y = 504.0 + i * 51;
+    c.box(42, y, 3, 34, radius: 1.5, color: color);
+    c.label(name, 54, y + 9, size: 11, color: cardMuted);
+    c.metric(
+      value,
+      unit,
+      54,
+      y + 32,
+      size: 21,
+      unitSize: 11.5,
+      color: cardInk,
+      unitColor: cardMuted,
+    );
+    if (i > 0) c.rule(42, y - 9, 128, dark: false);
+  }
+  c.rule(42, 655, 128, dark: false);
+  _caps(c, d.tr('CONSISTENCY', 'KONSISTENSI'), 42, 679, size: 9.5);
+  c.label(
+    d.consistency,
+    170,
+    679.5,
+    size: 13,
+    weight: 600,
+    align: 1,
+    color: cardInk,
+  );
+  c.miniBar(42, 692, 128, d.consistencyFraction, dark: false);
+}
+
+void _paintRefractionTile(ShareCardCanvas c, ShareCardData d) {
+  c.tile(202, 453, 164, 269, 30, dark: false);
+  _caps(c, 'HARMONIC REFRACTION', 284, 482, align: 0.5, size: 9);
+  c.progressRing(
+    284,
+    572,
+    radius: 57,
+    width: 4,
+    tickRadius: 64,
+    tickLength: 5,
+    ticks: 60,
+    progress: d.syncFraction,
+    dark: false,
+  );
+  c.glassSphere(284, 572, 48);
+  c.label(
+    'SYNC',
+    284,
+    557,
+    size: 8.5,
+    weight: 600,
+    spacing: 1.2,
+    align: 0.5,
+    color: const Color(0xE6FFFFFF),
+  );
+  c.metric(
+    d.sync,
+    '',
+    284,
+    581,
+    align: 0.5,
+    size: 23,
+    weight: 700,
+    color: Colors.white,
+    unitColor: Colors.white,
+  );
+  c.label(
+    'Groove',
+    284,
+    596,
+    size: 10,
+    align: 0.5,
+    color: const Color(0xE6FFFFFF),
+  );
+  c.rule(220, 655, 128, dark: false);
+  final rows = [
+    (d.tr('STEPS', 'LANGKAH'), d.steps),
+    (d.tr('STRIDE', 'PANJANG'), '${d.stride} m'),
+  ];
+  for (var i = 0; i < rows.length; i++) {
+    final (name, value) = rows[i];
+    final y = 678.0 + i * 20;
+    _caps(c, name, 220, y, size: 9.5);
+    c.label(
+      value,
+      348,
+      y + 0.5,
+      size: 13,
+      weight: 600,
+      align: 1,
+      color: cardInk,
+    );
+  }
+}

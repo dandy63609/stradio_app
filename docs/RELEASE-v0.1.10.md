@@ -17,6 +17,9 @@ Changes since v0.1.9. Focus: no lost runs, no stuck music, and two loading anima
 ## Design
 
 - **Richer glass:** sharp rims, an edge that bends the photo like a lens, directional light and a plum-tinted shadow. The swipe and hold buttons, Audition and the status pills use the same material. Still no live blur: panels are drawn once and reused.
+- **New Cadence Flow graphics:** a chart with the lock zone, average line and fastest part, a sync ring with scale marks, a glass sphere for Harmonic Refraction instead of a small photo, and clearer tiles. The run dial, home graphs and sync bar got finer detail too.
+- **New run reports:** Pace Wave (your run as a soundwave), Split Dial (splits around the compass dial) and Full Stride (the distance filled with the ribbon wave) replace Aura Wave, Sonic Dial and Minimal Stride. They show real splits per kilometer (100 to 500 m on short runs), calculated from the recorded steps.
+- **Sharper shared files:** run reports are saved 1440 pixels wide on every phone, and shared cards no longer get black corners in chat apps.
 - **Opening animation:** the logo takes two steps, then fades into the home screen.
 - **"Finding your rhythm":** shown after swipe to start, only while the sensor and music load. A run never waits longer than four seconds for music.
 - **Portrait only.** Android may ignore this on tablets and unfolded phones.

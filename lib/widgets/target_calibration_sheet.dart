@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -415,37 +416,16 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(StradioRadii.full),
-                        child: Container(
-                          height: 6,
-                          width: double.infinity,
-                          color: StradioColors.borderSubtle.withValues(
-                            alpha: 0.75,
-                          ),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: (syncPct / 100.0).clamp(0.0, 1.0),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(
-                                    StradioRadii.full,
-                                  ),
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      StradioColors.twilightPlum,
-                                      StradioColors.rhythmViolet,
-                                      StradioColors.sonicCoral,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
+                      SizedBox(
+                        height: 18,
+                        width: double.infinity,
+                        child: CustomPaint(
+                          painter: _SyncScalePainter(
+                            (syncPct / 100.0).clamp(0.0, 1.0),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       InkWell(
                         key: const Key('target_lock_optimal_pace_button'),
                         borderRadius: BorderRadius.circular(StradioRadii.sm),
@@ -585,6 +565,74 @@ class _DistancePresetChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Sync bar with a scale below it and a knob at the current value.
+class _SyncScalePainter extends CustomPainter {
+  const _SyncScalePainter(this.value);
+
+  final double value;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const y = 6.0;
+    const height = 6.0;
+    final track = RRect.fromLTRBR(
+      0,
+      y - height / 2,
+      size.width,
+      y + height / 2,
+      const Radius.circular(height / 2),
+    );
+    canvas
+      ..drawRRect(
+        track,
+        Paint()..color = StradioColors.midnight.withValues(alpha: 0.12),
+      )
+      ..drawRRect(
+        RRect.fromLTRBR(
+          0,
+          track.top,
+          math.max(height, size.width * value),
+          track.bottom,
+          const Radius.circular(height / 2),
+        ),
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [
+              StradioColors.twilightPlum,
+              StradioColors.rhythmViolet,
+              StradioColors.sonicCoral,
+            ],
+          ).createShader(track.outerRect),
+      );
+    for (var i = 0; i <= 20; i++) {
+      final major = i % 5 == 0;
+      final x = 0.5 + (size.width - 1) * i / 20;
+      canvas.drawLine(
+        Offset(x, y + 7),
+        Offset(x, y + (major ? 12 : 10)),
+        Paint()
+          ..strokeWidth = major ? 1.1 : 0.8
+          ..color = StradioColors.midnight.withValues(
+            alpha: major ? 0.42 : 0.22,
+          ),
+      );
+    }
+    final knob = Offset((size.width * value).clamp(6, size.width - 6), y);
+    canvas
+      ..drawCircle(
+        knob,
+        7,
+        Paint()..color = StradioColors.midnight.withValues(alpha: 0.22),
+      )
+      ..drawCircle(knob, 6, Paint()..color = Colors.white)
+      ..drawCircle(knob, 2.6, Paint()..color = StradioColors.sonicCoral);
+  }
+
+  @override
+  bool shouldRepaint(_SyncScalePainter oldDelegate) =>
+      oldDelegate.value != value;
 }
 
 class _TargetGlassPod extends StatelessWidget {

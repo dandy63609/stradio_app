@@ -170,14 +170,14 @@ class ShareCardCanvas {
     this.canvas, {
     this.logoImage,
     this.ribbonImage,
-    this.orbImage,
+    this.photoImage,
     this.hasBackdrop = true,
   });
 
   final Canvas canvas;
   final ui.Image? logoImage;
   final ui.Image? ribbonImage;
-  final ui.Image? orbImage;
+  final ui.Image? photoImage;
 
   /// False when nothing is behind the card (transparent export, high contrast).
   /// Glass then gets a fill of its own, or its text could not be read.
@@ -190,6 +190,26 @@ class ShareCardCanvas {
         Rect.fromLTWH(x, y, w, h),
         Radius.circular(radius),
       );
+
+  /// The runner photo filling [target], printed in one [ink]: light areas take
+  /// that colour and dark areas stay dark.
+  void photo(Rect target, Color ink) {
+    final image = photoImage;
+    if (image == null) {
+      canvas.drawRect(target, Paint()..color = ink);
+      return;
+    }
+    final size = Size(image.width.toDouble(), image.height.toDouble());
+    final fitted = applyBoxFit(BoxFit.cover, size, target.size);
+    canvas.drawImageRect(
+      image,
+      Alignment.topCenter.inscribe(fitted.source, Offset.zero & size),
+      target,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..colorFilter = ColorFilter.mode(ink, BlendMode.modulate),
+    );
+  }
 
   void clip(double x, double y, double w, double h, double radius) {
     canvas.save();
@@ -738,18 +758,6 @@ class ShareCardCanvas {
       image,
       source,
       rect,
-      Paint()..filterQuality = FilterQuality.medium,
-    );
-  }
-
-  /// Harmonic refraction lens, rendered once from the preview's WebGL shader.
-  void orb(double x, double y, double size) {
-    final image = orbImage;
-    if (image == null) return;
-    canvas.drawImageRect(
-      image,
-      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-      Rect.fromLTWH(x, y, size, size),
       Paint()..filterQuality = FilterQuality.medium,
     );
   }

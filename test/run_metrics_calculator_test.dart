@@ -45,10 +45,7 @@ void main() {
         0.0,
       );
       expect(
-        RunMetricsCalculator.calculateRhythmScore(
-          actualSpm: 0,
-          targetBpm: 165,
-        ),
+        RunMetricsCalculator.calculateRhythmScore(actualSpm: 0, targetBpm: 165),
         0.0,
       );
       expect(
@@ -195,23 +192,26 @@ void main() {
       expect(runSecPerKm, inInclusiveRange(280.0, 340.0));
     });
 
-    test('summary distance uses running strides even when activity is walking', () {
-      final detections = _stepsAt(165, count: 1650);
-      final summary = RunMetricsCalculator.computeSummary(
-        detections: detections,
-        samples: const [],
-        activity: Activity.walking,
-        activeDurationSeconds: 600,
-      );
-      final summarySecPerKm = 600 / summary.distanceKm;
-      final livePaceSecPerKm =
-          3600 /
-          RunMetricsCalculator.estimateLiveSpeedKmh(
-            liveCadenceSpm: 165,
-            activity: Activity.walking,
-          );
-      expect(summarySecPerKm, closeTo(livePaceSecPerKm, 2.0));
-    });
+    test(
+      'summary distance uses running strides even when activity is walking',
+      () {
+        final detections = _stepsAt(165, count: 1650);
+        final summary = RunMetricsCalculator.computeSummary(
+          detections: detections,
+          samples: const [],
+          activity: Activity.walking,
+          activeDurationSeconds: 600,
+        );
+        final summarySecPerKm = 600 / summary.distanceKm;
+        final livePaceSecPerKm =
+            3600 /
+            RunMetricsCalculator.estimateLiveSpeedKmh(
+              liveCadenceSpm: 165,
+              activity: Activity.walking,
+            );
+        expect(summarySecPerKm, closeTo(livePaceSecPerKm, 2.0));
+      },
+    );
 
     test('mixed walk/run distance sizes each segment by its own cadence', () {
       final walk = _stepsAt(108, count: 540);
@@ -230,15 +230,18 @@ void main() {
       expect(km(run) / run.length, greaterThan(km(walk) / walk.length));
     });
 
-    test('recovered session with only recent steps scales to the full count', () {
-      final recent = _stepsAt(165, count: 60);
-      final km = RunMetricsCalculator.estimateRunDistanceKm(
-        detections: recent,
-        totalSteps: 600,
-        activity: Activity.walking,
-      );
-      expect(km, closeTo(0.70, 0.02));
-    });
+    test(
+      'recovered session with only recent steps scales to the full count',
+      () {
+        final recent = _stepsAt(165, count: 60);
+        final km = RunMetricsCalculator.estimateRunDistanceKm(
+          detections: recent,
+          totalSteps: 600,
+          activity: Activity.walking,
+        );
+        expect(km, closeTo(0.70, 0.02));
+      },
+    );
 
     test('rollingCadenceSpm drops to 0.0 promptly when runner stops and decays on slowdown', () {
       // 10 jogging steps spaced 375ms apart (160 SPM), ending at t = 3.75s
@@ -280,6 +283,77 @@ void main() {
         0.0,
       );
     });
+
+    group('splits', () {
+      List<RunSplit> splitsOf(
+        List<DetectionEvent> steps, {
+        required double seconds,
+        int? totalSteps,
+      }) => RunMetricsCalculator.computeSplits(
+        detections: steps,
+        totalSteps: totalSteps ?? steps.length,
+        activity: Activity.jogging,
+        activeDurationSeconds: seconds,
+      );
+
+      test('a steady run gives equal kilometres that match its pace', () {
+        final steps = _stepsAt(160, count: 4500);
+        final seconds = steps.last.peakTimestampNs / 1e9;
+        final distance = RunMetricsCalculator.estimateRunDistanceKm(
+          detections: steps,
+          totalSteps: steps.length,
+          activity: Activity.jogging,
+        );
+        final splits = splitsOf(steps, seconds: seconds);
+
+        expect(splits, hasLength(distance.floor()));
+        for (final split in splits) {
+          expect(split.lengthKm, 1);
+          expect(split.secondsPerKm, closeTo(seconds / distance, 1));
+          expect(split.cadenceSpm, closeTo(160, 1));
+          expect(split.quarterPaces, hasLength(4));
+          expect(
+            split.quarterPaces.reduce((a, b) => a + b) / 4,
+            closeTo(split.secondsPerKm, 0.01),
+          );
+        }
+      });
+
+      test('a pause does not make a split slower', () {
+        final first = _stepsAt(160, count: 2400);
+        final pauseNs = 600 * 1000000000;
+        final second = _stepsAt(
+          160,
+          count: 2400,
+          startNs: first.last.peakTimestampNs + pauseNs,
+        );
+        final running =
+            (first.last.peakTimestampNs +
+                second.last.peakTimestampNs -
+                second.first.peakTimestampNs) /
+            1e9;
+        final splits = splitsOf([...first, ...second], seconds: running);
+        final paces = splits.map((s) => s.secondsPerKm);
+        for (final pace in paces) {
+          expect(pace, closeTo(paces.first, 3));
+        }
+      });
+
+      test('short runs get shorter splits, long runs fit on a card', () {
+        final steps = _stepsAt(160, count: 400);
+        final splits = splitsOf(steps, seconds: 150);
+        expect(splits.first.lengthKm, 0.1);
+        for (final km in [0.3, 1.0, 5.0, 10.9, 21.1, 42.2, 100.0]) {
+          final rows = km ~/ RunMetricsCalculator.splitLengthKm(km);
+          expect(rows, inInclusiveRange(2, 21), reason: '$km km');
+        }
+      });
+
+      test('a recovered run without all its steps has no splits', () {
+        final steps = _stepsAt(160, count: 60);
+        expect(splitsOf(steps, seconds: 900, totalSteps: 2400), isEmpty);
+        expect(splitsOf(const [], seconds: 0), isEmpty);
+      });
+    });
   });
 }
-

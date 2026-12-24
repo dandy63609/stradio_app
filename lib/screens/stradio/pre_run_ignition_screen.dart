@@ -996,6 +996,8 @@ class _HeroAuraPainter extends CustomPainter {
 class _BentoEqPreview extends StatelessWidget {
   const _BentoEqPreview({required this.active, required this.progress});
 
+  static const Color _sand = Color(0xFFC4B8AB);
+
   final bool active;
   final double progress;
 
@@ -1003,7 +1005,7 @@ class _BentoEqPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     const heights = [10.0, 15.0, 13.0, 20.0, 16.0, 14.0, 18.0, 14.0, 11.0];
     const colors = [
-      StradioColors.borderSubtle,
+      _sand,
       StradioColors.twilightPlum,
       StradioColors.rhythmViolet,
       StradioColors.sonicCoral,
@@ -1011,7 +1013,7 @@ class _BentoEqPreview extends StatelessWidget {
       StradioColors.rhythmViolet,
       StradioColors.twilightPlum,
       StradioColors.sonicCoral,
-      StradioColors.borderSubtle,
+      _sand,
     ];
     return SizedBox(
       height: 22,
@@ -1020,23 +1022,42 @@ class _BentoEqPreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           for (var i = 0; i < heights.length; i++)
-            Container(
-              width: 5,
-              height: active
-                  ? (heights[i] *
-                            (0.65 +
-                                0.35 *
-                                    math.sin(
-                                      progress * math.pi * 16 + i * 0.9,
-                                    )))
-                        .clamp(6.0, 22.0)
-                  : heights[i],
-              decoration: BoxDecoration(
-                color: colors[i].withValues(
-                  alpha: i == 0 || i == 8 ? 0.85 : 0.90,
+            Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                // Faint slot that shows how far the bar can rise.
+                Container(
+                  width: 6,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: StradioColors.midnight.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(StradioRadii.full),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(StradioRadii.full),
-              ),
+                Container(
+                  width: 6,
+                  height: active
+                      ? (heights[i] *
+                                (0.65 +
+                                    0.35 *
+                                        math.sin(
+                                          progress * math.pi * 16 + i * 0.9,
+                                        )))
+                            .clamp(6.0, 22.0)
+                      : heights[i],
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color.lerp(colors[i], Colors.white, 0.38)!,
+                        colors[i],
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(StradioRadii.full),
+                  ),
+                ),
+              ],
             ),
         ],
       ),
@@ -1070,20 +1091,56 @@ class _MiniCadencePulsePainter extends CustomPainter {
     for (var i = 1; i < pts.length; i++) {
       path.lineTo(pts[i].dx, pts[i].dy);
     }
-    final paint = Paint()
-      ..shader = const LinearGradient(
-        colors: [
-          StradioColors.twilightPlum,
-          StradioColors.sonicCoral,
-          StradioColors.rhythmViolet,
-        ],
-      ).createShader(Offset.zero & size)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
-    canvas.drawPath(path, paint);
+    final bounds = Offset.zero & size;
+
+    // Fine graph paper behind the pulse.
+    final grid = Paint()
+      ..color = StradioColors.midnight.withValues(alpha: 0.10)
+      ..strokeWidth = 0.7;
+    for (var i = 0; i <= 12; i++) {
+      final x = size.width * i / 12;
+      final length = i % 3 == 0 ? 5.0 : 2.5;
+      canvas.drawLine(
+        Offset(x, size.height - length),
+        Offset(x, size.height),
+        grid,
+      );
+    }
+    for (var x = 0.0; x < size.width; x += 5) {
+      canvas.drawLine(Offset(x, midY), Offset(x + 1.6, midY), grid);
+    }
+
+    // Soft colour between the pulse and its middle line.
+    canvas
+      ..drawPath(
+        Path.from(path)..close(),
+        Paint()
+          ..shader = LinearGradient(
+            colors: [
+              StradioColors.twilightPlum.withValues(alpha: 0.10),
+              StradioColors.sonicCoral.withValues(alpha: 0.30),
+              StradioColors.rhythmViolet.withValues(alpha: 0.22),
+            ],
+          ).createShader(bounds),
+      )
+      ..drawPath(
+        path,
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [
+              StradioColors.twilightPlum,
+              StradioColors.sonicCoral,
+              StradioColors.rhythmViolet,
+            ],
+          ).createShader(bounds)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      )
+      // Marker on the strongest beat.
+      ..drawCircle(pts[6], 3.4, Paint()..color = Colors.white)
+      ..drawCircle(pts[6], 2.1, Paint()..color = StradioColors.sonicCoral);
   }
 
   @override
