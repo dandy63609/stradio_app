@@ -7,53 +7,25 @@ import 'share_card_view.dart';
 // `docs/mockups/daylight-minimal-screens.html` (cards 01 to 06). Change the
 // preview first, then regenerate, so the app and the preview stay identical.
 
+// Photo Glass slabs. The three cards share one material, see `ShareGlass` and
+// `ShareCardCanvas.glass`.
+const _classicGlass = ShareGlass.smoked(0, 0, 346, 379.36, 34);
+const _orbitalDial = ShareGlass.smoked(21, 0, 304, 304, 152);
+const _orbitalPlate = ShareGlass.smoked(0, 286, 346, 118, 30);
+const _topoGlass = ShareGlass.crystal(0, 0, 356, 399.13, 0);
+
 /// classicWaveScene: generated from the HTML preview, 346 x 379.36.
 final ShareCardScene classicWaveScene = ShareCardScene(
   width: 346,
   height: 379.36,
   layers: [
     ShareCardLayer(
-      glass: const ShareGlass(0, 0, 346, 379.36, 34, 20, 2.1, 1.06),
+      glass: _classicGlass,
       paint: (c, d) {
-        c.box(
-          0,
-          0,
-          346,
-          379.36,
-          radius: 34,
-          gradient: const ShareGradient.linear(
-            15.4,
-            -12.03,
-            330.6,
-            391.39,
-            [Color(0x57FFFDF9), Color(0x24FFFFFF), Color(0x3814161E)],
-            [0, 0.45, 1],
-          ),
-          borderWidth: 1,
-          borderColor: Color(0x8FFFFFFF),
-          shadows: const [ShareShadow(Color(0x8F000000), 0, 28, 58, -12)],
-          insets: const [
-            ShareShadow(Color(0xDBFFFFFF), 0, 1.5, 1.5, 0),
-            ShareShadow(Color(0x6BFFFFFF), 1, 0, 1, 0),
-            ShareShadow(Color(0x29FF765F), 0, -2, 8, 0),
-          ],
-        );
-        c.clip(0, 0, 346, 379.36, 34);
-        c.box(
-          1,
-          1,
-          344,
-          377.36,
-          radius: 34,
-          gradient: const ShareGradient.linear(
-            -32.06,
-            45.79,
-            376.06,
-            331.57,
-            [Color(0x70FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)],
-            [0, 0.24, 0.48],
-          ),
-        );
+        c.glassShadow(_classicGlass);
+        c.glass(_classicGlass);
+        // The wave stays inside the polished edge
+        c.clip(10, 10, 326, 359.36, 24);
         c.path(
           'M1 366.36C61 348.36 121 374.36 181 358.36C241 344.36 291 368.36 341 354.36L341 378.36L1 378.36L1 366.36Z',
           fillGradient: const ShareGradient.linear(
@@ -65,6 +37,8 @@ final ShareCardScene classicWaveScene = ShareCardScene(
             [0, 0.5, 1],
           ),
         );
+        c.unclip();
+        c.clip(0, 0, 346, 379.36, 34);
         c.box(21, 23, 24, 24, radius: 7, color: Color(0xD9FFFFFF));
         c.logo(24, 26, 18, 18);
         c.text(
@@ -129,7 +103,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Sora',
           size: 16,
           weight: 700,
-          color: Color(0xFFFF765F),
+          color: Color(0xFFFF8E7A),
           spacing: 0.64,
           width: 38.81,
         );
@@ -140,7 +114,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Inter',
           size: 10.5,
           weight: 500,
-          color: Color(0xD1FFFFFF),
+          color: Color(0xE6FFFFFF),
           width: 115.17,
         );
         paintClassicBars(c, d);
@@ -151,7 +125,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Inter',
           size: 9,
           weight: 600,
-          color: Color(0xB8FFFFFF),
+          color: Color(0xEBFFFFFF),
           width: 41.73,
         );
         c.text(
@@ -161,7 +135,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Inter',
           size: 9,
           weight: 600,
-          color: Color(0xFFFFB4A7),
+          color: Color(0xFFFFC6BB),
           align: 0.5,
           width: 111.56,
         );
@@ -172,7 +146,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Inter',
           size: 9,
           weight: 600,
-          color: Color(0xB8FFFFFF),
+          color: Color(0xEBFFFFFF),
           width: 29.67,
         );
         c.box(21, 253.36, 304, 1, color: Color(0x42FFFFFF));
@@ -183,7 +157,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Inter',
           size: 9.5,
           weight: 600,
-          color: Color(0xB8FFFFFF),
+          color: Color(0xEBFFFFFF),
           spacing: 0.57,
           width: 52.48,
         );
@@ -219,7 +193,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Inter',
           size: 9.5,
           weight: 600,
-          color: Color(0xB8FFFFFF),
+          color: Color(0xEBFFFFFF),
           spacing: 0.57,
           width: 54.11,
         );
@@ -243,7 +217,7 @@ final ShareCardScene classicWaveScene = ShareCardScene(
           font: 'Inter',
           size: 9.5,
           weight: 600,
-          color: Color(0xB8FFFFFF),
+          color: Color(0xEBFFFFFF),
           spacing: 0.57,
           width: 26.94,
         );
@@ -327,27 +301,12 @@ final ShareCardScene orbitalNexusScene = ShareCardScene(
   height: 404,
   layers: [
     ShareCardLayer(
-      glass: const ShareGlass(0, 286, 346, 118, 30, 22, 2.1, 1.06),
+      glass: _orbitalPlate,
       paint: (c, d) {
-        c.box(
-          0,
-          286,
-          346,
-          118,
-          radius: 30,
-          gradient: const ShareGradient.linear(
-            88.36,
-            -61.87,
-            257.64,
-            179.87,
-            [Color(0x5CFFFDF9), Color(0x24FFFFFF), Color(0x4712141E)],
-            [0, 0.5, 1],
-          ),
-          borderWidth: 1,
-          borderColor: Color(0x8FFFFFFF),
-          shadows: const [ShareShadow(Color(0x8C000000), 0, 24, 48, -12)],
-          insets: const [ShareShadow(Color(0xE0FFFFFF), 0, 1.5, 1.5, 0)],
-        );
+        c.glassShadow(_orbitalPlate);
+        c.glass(_orbitalPlate);
+        // Before the numbers, so the shadow of the dial never dims them
+        c.glassShadow(_orbitalDial);
         c.text(
           d.distance,
           70.32,
@@ -368,7 +327,7 @@ final ShareCardScene orbitalNexusScene = ShareCardScene(
           font: 'Inter',
           size: 9.5,
           weight: 600,
-          color: Color(0xC2FFFFFF),
+          color: Color(0xEBFFFFFF),
           spacing: 0.38,
           width: 42.38,
         );
@@ -393,7 +352,7 @@ final ShareCardScene orbitalNexusScene = ShareCardScene(
           font: 'Inter',
           size: 9.5,
           weight: 600,
-          color: Color(0xC2FFFFFF),
+          color: Color(0xEBFFFFFF),
           spacing: 0.38,
           width: 52.59,
         );
@@ -418,7 +377,7 @@ final ShareCardScene orbitalNexusScene = ShareCardScene(
           font: 'Inter',
           size: 9.5,
           weight: 600,
-          color: Color(0xC2FFFFFF),
+          color: Color(0xEBFFFFFF),
           spacing: 0.38,
           width: 43.97,
         );
@@ -453,35 +412,15 @@ final ShareCardScene orbitalNexusScene = ShareCardScene(
           font: 'Inter',
           size: 10.5,
           weight: 600,
-          color: Color(0xB3FFFFFF),
+          color: Color(0xD1FFFFFF),
           width: 57.75,
         );
       },
     ),
     ShareCardLayer(
-      glass: const ShareGlass(21, 0, 304, 304, 9999, 20, 2.15, 1.08),
+      glass: _orbitalDial,
       paint: (c, d) {
-        c.box(
-          21,
-          0,
-          304,
-          304,
-          radius: 152,
-          gradient: const ShareGradient.radial(
-            91.2,
-            72.96,
-            314.11,
-            [Color(0x6BFFFFFF), Color(0x29FFFFFF), Color(0x3D12141E)],
-            [0, 0.44, 1],
-          ),
-          borderWidth: 1,
-          borderColor: Color(0xA6FFFFFF),
-          shadows: const [ShareShadow(Color(0x94000000), 0, 28, 60, -12)],
-          insets: const [
-            ShareShadow(Color(0xEBFFFFFF), 0, 2, 3, 0),
-            ShareShadow(Color(0x47A995DB), 0, -3, 10, 0),
-          ],
-        );
+        c.glass(_orbitalDial);
         c.clip(21, 0, 304, 304, 152);
         c.path(
           'M42 153C42 80.1 101.1 21 174 21C246.9 21 306 80.1 306 153C306 225.9 246.9 285 174 285C101.1 285 42 225.9 42 153Z',
@@ -530,7 +469,7 @@ final ShareCardScene orbitalNexusScene = ShareCardScene(
           font: 'Sora',
           size: 9.5,
           weight: 700,
-          color: Color(0xD1FFFFFF),
+          color: Color(0xE6FFFFFF),
           spacing: 1.33,
           width: 122.83,
         );
@@ -600,62 +539,20 @@ final ShareCardScene topoShardScene = ShareCardScene(
   height: 399.13,
   layers: [
     ShareCardLayer(
-      glass: const ShareGlass(0, 0, 356, 399.13, 0, 40, 1, 1),
+      glass: _topoGlass,
       paint: (c, d) {
-        c.box(
-          0,
-          0,
-          356,
-          399.13,
-          color: Color(0xCCFAF7F2),
-          borderWidth: 1,
-          borderColor: Color(0xE6FFFFFF),
-          insets: const [
-            ShareShadow(Color(0xF2FFFFFF), 0, 2, 4, 0),
-            ShareShadow(Color(0x2446509E), 0, -2, 6, 0),
-          ],
-        );
+        c.glassShadow(_topoGlass);
+        c.glass(_topoGlass);
         c.clip(0, 0, 356, 399.13, 0);
-        c.box(
-          1,
-          1,
-          354,
-          397.13,
-          gradient: const ShareGradient.linear(
-            -20.26,
-            374.4,
-            374.26,
-            22.73,
-            [Color(0xB2FFFFFF), Color(0x33FFFBEB), Color(0x1A581C87)],
-            [0, 0.5, 1],
-          ),
-          blend: BlendMode.softLight,
-        );
-        c.box(
-          -47,
-          -63,
-          224,
-          144,
-          gradient: const ShareGradient.linear(
-            0,
-            72,
-            224,
-            72,
-            [Color(0xB2FFFFFF), Color(0x00FFFFFF)],
-            [0, 1],
-          ),
-          blur: 24,
-          rotation: -0.4363,
-        );
         c.verticalText(
           'STRADIO ARCHITECTURAL BIO-RHYTHM // RESONANCE ${d.syncExact}',
           334.5,
           205.23,
           size: 7,
           spacing: 1.68,
-          color: Color(0x14191923),
+          color: Color(0x1F191923),
         );
-        c.box(21, 71, 314, 1, color: Color(0xFFE5E7EB));
+        c.box(21, 71, 314, 1, color: Color(0x99FFFFFF));
         c.logo(
           21,
           21,
@@ -691,7 +588,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 700,
-          color: Color(0xFFB53D28),
+          color: Color(0xFF8C2513),
           spacing: 0.35,
           width: 40.97,
         );
@@ -702,7 +599,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'Space Grotesk',
           size: 8,
           weight: 500,
-          color: Color(0xFF625D72),
+          color: Color(0xFF35313F),
           spacing: 0.4,
           width: 129.63,
         );
@@ -737,7 +634,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 400,
-          color: Color(0xFF625D72),
+          color: Color(0xFF35313F),
           spacing: -0.17,
           align: 1,
           width: 92.59,
@@ -760,7 +657,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 10,
           weight: 700,
-          color: Color(0xFFFF765F),
+          color: Color(0xFFB8341D),
           spacing: 0.5,
           width: 19.52,
           follow: true,
@@ -772,7 +669,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'Space Grotesk',
           size: 7,
           weight: 500,
-          color: Color(0xFF625D72),
+          color: Color(0xFF35313F),
           spacing: 0.7,
           width: 58.8,
           follow: true,
@@ -787,7 +684,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           borderWidth: 1,
           borderColor: Color(0x3346509E),
         );
-        c.box(231.98, 92.63, 4, 4, radius: 2, color: Color(0xFF46509E));
+        c.box(231.98, 92.63, 4, 4, radius: 2, color: Color(0xFF2F3780));
         c.text(
           'PEAK CADENCE ${d.peak}',
           318,
@@ -795,7 +692,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7.5,
           weight: 500,
-          color: Color(0xFF46509E),
+          color: Color(0xFF2F3780),
           spacing: 0.38,
           align: 1,
           width: 78.02,
@@ -812,7 +709,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
         );
         c.path(
           'M208.33 118.45L207.77 117.88L210.74 114.91L212.32 116.49L213.47 115.21Q212.97 114.61 212.28 114.27Q211.6 113.92 210.78 113.92Q210.08 113.92 209.45 114.18Q208.83 114.45 208.33 114.89L207.77 114.32Q208.39 113.76 209.15 113.45Q209.91 113.13 210.78 113.13Q211.75 113.13 212.57 113.52Q213.39 113.91 214.01 114.61L215.13 113.33L215.69 113.9L214.5 115.25Q214.83 115.77 215.03 116.38Q215.23 117 215.29 117.68L214.5 117.68Q214.44 117.19 214.3 116.74Q214.15 116.29 213.93 115.88L212.36 117.64L210.74 116.04Z',
-          fill: Color(0xFF46509E),
+          fill: Color(0xFF2F3780),
         );
         c.text(
           'HARMONIC GROOVE LOCK',
@@ -832,7 +729,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7.5,
           weight: 400,
-          color: Color(0xFF625D72),
+          color: Color(0xFF35313F),
           spacing: 0.38,
           width: 58.52,
         );
@@ -844,7 +741,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7.5,
           weight: 600,
-          color: Color(0xFFB53D28),
+          color: Color(0xFF8C2513),
           spacing: 0.38,
           width: 92.64,
         );
@@ -855,7 +752,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7.5,
           weight: 400,
-          color: Color(0xFF625D72),
+          color: Color(0xFF35313F),
           spacing: 0.38,
           align: 1,
           width: 58.52,
@@ -866,9 +763,10 @@ final ShareCardScene topoShardScene = ShareCardScene(
           302,
           112,
           radius: 16,
-          color: Color(0x08191923),
+          color: Color(0x24FFFFFF),
           borderWidth: 1,
-          borderColor: Color(0x0D000000),
+          borderColor: Color(0x73FFFFFF),
+          insets: const [ShareShadow(Color(0x3817122B), 0, 2, 7, 0)],
         );
         c.clip(27, 138.5, 302, 112, 16);
         c.path(
@@ -1019,7 +917,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           strokeWidth: 0.85,
           dash: const [1.88, 1.88],
         );
-        c.grid(28, 139.5, 300, 110, 24, 14, Color(0x3378767C));
+        c.grid(28, 139.5, 300, 110, 24, 14, Color(0x2E2B2348));
         c.box(
           36,
           145.5,
@@ -1058,22 +956,12 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 500,
-          color: Color(0xFFB53D28),
+          color: Color(0xFF8C2513),
           spacing: -0.17,
           width: 80.52,
         );
         c.unclip();
-        c.box(
-          21,
-          281.75,
-          99.33,
-          61.38,
-          radius: 6,
-          color: Color(0xCCFFFFFF),
-          borderWidth: 1,
-          borderColor: Color(0xE6FFFFFF),
-          shadows: const [ShareShadow(Color(0x08000000), 0, 2, 8, 0)],
-        );
+        c.glassTile(21, 281.75, 99.33, 61.38, 6);
         c.text(
           'DST',
           30,
@@ -1081,13 +969,13 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 600,
-          color: Color(0xFFB53D28),
+          color: Color(0xFF8C2513),
           spacing: 0.35,
           width: 13.66,
         );
         c.path(
           'M101.87 299L101.23 298.36L104.62 294.94L106.45 296.78L108.84 294.42L107.64 294.42L107.64 293.5L110.39 293.5L110.39 296.25L109.48 296.25L109.48 295.06L106.45 298.08L104.62 296.25Z',
-          fill: Color(0xFF625D72),
+          fill: Color(0xFF35313F),
         );
         c.text(
           d.distance,
@@ -1108,22 +996,12 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'Space Grotesk',
           size: 7.5,
           weight: 500,
-          color: Color(0xFF4A4658),
+          color: Color(0xFF2C2836),
           spacing: 0.38,
           width: 64.36,
         );
         c.unclip();
-        c.box(
-          128.33,
-          281.75,
-          99.33,
-          61.38,
-          radius: 6,
-          color: Color(0xCCFFFFFF),
-          borderWidth: 1,
-          borderColor: Color(0xE6FFFFFF),
-          shadows: const [ShareShadow(Color(0x08000000), 0, 2, 8, 0)],
-        );
+        c.glassTile(128.33, 281.75, 99.33, 61.38, 6);
         c.text(
           'TIME',
           137.33,
@@ -1131,13 +1009,13 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 600,
-          color: Color(0xFF46509E),
+          color: Color(0xFF2F3780),
           spacing: 0.35,
           width: 18.2,
         );
         c.path(
           'M211.76 292.12L211.76 291.21L214.51 291.21L214.51 292.12ZM212.68 297.17L213.6 297.17L213.6 294.42L212.68 294.42ZM213.14 292.58Q213.85 292.58 214.5 292.81Q215.16 293.04 215.73 293.48L216.37 292.84L217.01 293.48L216.37 294.12Q216.81 294.69 217.04 295.34Q217.26 296 217.26 296.71Q217.26 297.56 216.94 298.31Q216.61 299.06 216.05 299.62Q215.49 300.18 214.74 300.51Q213.99 300.83 213.14 300.83Q212.29 300.83 211.54 300.51Q210.79 300.18 210.23 299.62Q209.67 299.06 209.34 298.31Q209.01 297.56 209.01 296.71Q209.01 295.86 209.34 295.11Q209.67 294.36 210.23 293.8Q210.79 293.24 211.54 292.91Q212.29 292.58 213.14 292.58ZM213.14 299.92Q214.47 299.92 215.41 298.98Q216.35 298.04 216.35 296.71Q216.35 295.38 215.41 294.44Q214.47 293.5 213.14 293.5Q211.81 293.5 210.87 294.44Q209.93 295.38 209.93 296.71Q209.93 298.04 210.87 298.98Q211.81 299.92 213.14 299.92ZM213.14 296.71Q213.14 296.71 213.14 296.71Q213.14 296.71 213.14 296.71Q213.14 296.71 213.14 296.71Q213.14 296.71 213.14 296.71Q213.14 296.71 213.14 296.71Q213.14 296.71 213.14 296.71Q213.14 296.71 213.14 296.71Q213.14 296.71 213.14 296.71Z',
-          fill: Color(0xFF625D72),
+          fill: Color(0xFF35313F),
         );
         c.text(
           d.duration,
@@ -1158,22 +1036,12 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'Space Grotesk',
           size: 7.5,
           weight: 500,
-          color: Color(0xFF4A4658),
+          color: Color(0xFF2C2836),
           spacing: 0.38,
           width: 36.53,
         );
         c.unclip();
-        c.box(
-          235.66,
-          281.75,
-          99.34,
-          61.38,
-          radius: 6,
-          color: Color(0xCCFFFFFF),
-          borderWidth: 1,
-          borderColor: Color(0xE6FFFFFF),
-          shadows: const [ShareShadow(Color(0x08000000), 0, 2, 8, 0)],
-        );
+        c.glassTile(235.66, 281.75, 99.34, 61.38, 6);
         c.text(
           'TEMPO',
           244.66,
@@ -1181,13 +1049,13 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 600,
-          color: Color(0xFFA995DB),
+          color: Color(0xFF4B3590),
           spacing: 0.35,
           width: 22.76,
         );
         c.path(
           'M321.12 297.81L323.69 293.96L319.84 296.52Q319.53 296.73 319.51 297.16Q319.49 297.58 319.77 297.85Q320.04 298.13 320.48 298.12Q320.92 298.12 321.12 297.81ZM320.48 292.58Q321.16 292.58 321.78 292.77Q322.41 292.96 322.96 293.34L322.08 293.89Q321.71 293.69 321.3 293.6Q320.89 293.5 320.48 293.5Q318.96 293.5 317.88 294.57Q316.81 295.64 316.81 297.17Q316.81 297.65 316.95 298.12Q317.08 298.59 317.32 299L323.64 299Q323.91 298.56 324.03 298.09Q324.15 297.62 324.15 297.12Q324.15 296.71 324.05 296.32Q323.95 295.93 323.76 295.56L324.31 294.69Q324.65 295.23 324.85 295.84Q325.05 296.44 325.06 297.1Q325.07 297.75 324.91 298.35Q324.75 298.94 324.44 299.48Q324.32 299.69 324.1 299.8Q323.88 299.92 323.64 299.92L317.32 299.92Q317.08 299.92 316.86 299.8Q316.64 299.69 316.52 299.48Q316.22 298.97 316.06 298.39Q315.9 297.81 315.9 297.17Q315.9 296.22 316.26 295.38Q316.62 294.55 317.24 293.93Q317.87 293.31 318.7 292.94Q319.54 292.58 320.48 292.58ZM320.56 296.17L320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17L320.56 296.17L320.56 296.17L320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17Q320.56 296.17 320.56 296.17Z',
-          fill: Color(0xFF625D72),
+          fill: Color(0xFF35313F),
         );
         c.text(
           d.pace,
@@ -1208,16 +1076,16 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'Space Grotesk',
           size: 7.5,
           weight: 500,
-          color: Color(0xFF4A4658),
+          color: Color(0xFF2C2836),
           spacing: 0.38,
           width: 43.84,
         );
         c.unclip();
-        c.box(21, 351.13, 314, 1, color: Color(0xFFE5E7EB));
+        c.box(21, 351.13, 314, 1, color: Color(0x99FFFFFF));
         c.box(21, 358.13, 20, 20, radius: 10, color: Color(0x0D000000));
         c.path(
           'M28.48 371.13L28.48 365.13L29.48 365.13L29.48 371.13ZM30.48 373.13L30.48 363.13L31.48 363.13L31.48 373.13ZM26.48 369.13L26.48 367.13L27.48 367.13L27.48 369.13ZM32.48 371.13L32.48 365.13L33.48 365.13L33.48 371.13ZM34.48 369.13L34.48 367.13L35.48 367.13L35.48 369.13Z',
-          fill: Color(0xFF46509E),
+          fill: Color(0xFF2F3780),
         );
         c.text(
           'ADAPTIVE MIX // ${d.spm} SPM',
@@ -1226,7 +1094,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 600,
-          color: Color(0xFF4A4658),
+          color: Color(0xFF2C2836),
           spacing: 0.35,
           width: 104.67,
         );
@@ -1250,7 +1118,7 @@ final ShareCardScene topoShardScene = ShareCardScene(
           font: 'monospace',
           size: 7,
           weight: 400,
-          color: Color(0xFF625D72),
+          color: Color(0xFF35313F),
           spacing: -0.17,
           align: 1,
           width: 100.66,

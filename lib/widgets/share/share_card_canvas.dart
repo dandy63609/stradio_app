@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -69,7 +70,28 @@ class ShareGlass {
     this.blur,
     this.saturation,
     this.brightness,
-  );
+  ) : lift = 0,
+      bevel = 0,
+      isLight = false;
+
+  /// Photo Glass slab for white text. The photo stays recognisable, but bright
+  /// photos are dimmed enough to read on.
+  const ShareGlass.smoked(this.x, this.y, this.width, this.height, this.radius)
+    : blur = 10,
+      saturation = 1.9,
+      brightness = 0.48,
+      lift = 0.05,
+      bevel = 9,
+      isLight = false;
+
+  /// Photo Glass slab for dark text. Dark photos are lifted enough to read on.
+  const ShareGlass.crystal(this.x, this.y, this.width, this.height, this.radius)
+    : blur = 10,
+      saturation = 1.6,
+      brightness = 0.5,
+      lift = 0.48,
+      bevel = 9,
+      isLight = true;
 
   final double x;
   final double y;
@@ -80,26 +102,66 @@ class ShareGlass {
   final double saturation;
   final double brightness;
 
+  /// Added to every colour (0..1), so dark photos never go fully black.
+  final double lift;
+
+  /// Width of the polished edge that bends the photo. 0 for plain frosting.
+  final double bevel;
+
+  /// Light glass carries dark text, smoked glass white text.
+  final bool isLight;
+
+  Rect get rect => Rect.fromLTWH(x, y, width, height);
+
+  /// [radius] limited to what fits, so it can be made smaller step by step.
+  double get cornerRadius => math.min(radius, rect.shortestSide / 2);
+
   /// CSS `blur() saturate() brightness()`.
-  ui.ImageFilter get filter {
-    final s = saturation;
-    final b = brightness;
+  ui.ImageFilter get filter => ui.ImageFilter.compose(
+    outer: _tone(saturation, brightness, lift),
+    inner: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+  );
+
+  /// The polished edge: clear, brighter, and showing what lies [_bend] pixels
+  /// further in, as the rim of a lens does. [center] is the middle of the glass
+  /// in the coordinates of the layer it is painted in.
+  ui.ImageFilter edgeFilter(Offset center) {
+    // At most half way in, or a flat panel would show a single colour.
+    final sx = 1 / (1 - math.min(_bend / width, 0.25) * 2);
+    final sy = 1 / (1 - math.min(_bend / height, 0.25) * 2);
+    return ui.ImageFilter.compose(
+      outer: isLight ? _tone(1.5, 0.9, 0.16) : _tone(1.35, 1.0, 0.03),
+      inner: ui.ImageFilter.compose(
+        outer: ui.ImageFilter.blur(sigmaX: 0.8, sigmaY: 0.8),
+        inner: ui.ImageFilter.matrix(
+          Float64List.fromList([
+            sx, 0, 0, 0, //
+            0, sy, 0, 0, //
+            0, 0, 1, 0, //
+            center.dx * (1 - sx), center.dy * (1 - sy), 0, 1, //
+          ]),
+          filterQuality: FilterQuality.medium,
+        ),
+      ),
+    );
+  }
+
+  static const double _bend = 44;
+
+  static ColorFilter _tone(double s, double b, double lift) {
     List<double> row(double r, double g, double bl) => [
       (0.2126 * (1 - s) + r * s) * b,
       (0.7152 * (1 - s) + g * s) * b,
       (0.0722 * (1 - s) + bl * s) * b,
       0,
-      0,
+      lift * 255,
     ];
-    return ui.ImageFilter.compose(
-      outer: ColorFilter.matrix([
-        ...row(1, 0, 0),
-        ...row(0, 1, 0),
-        ...row(0, 0, 1),
-        0, 0, 0, 1, 0, //
-      ]),
-      inner: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-    );
+    return ColorFilter.matrix([
+      ...row(1, 0, 0),
+      ...row(0, 1, 0),
+      ...row(0, 0, 1),
+      0, 0, 0, 1, 0, //
+    ]);
   }
 }
 
@@ -109,12 +171,17 @@ class ShareCardCanvas {
     this.logoImage,
     this.ribbonImage,
     this.orbImage,
+    this.hasBackdrop = true,
   });
 
   final Canvas canvas;
   final ui.Image? logoImage;
   final ui.Image? ribbonImage;
   final ui.Image? orbImage;
+
+  /// False when nothing is behind the card (transparent export, high contrast).
+  /// Glass then gets a fill of its own, or its text could not be read.
+  final bool hasBackdrop;
 
   double _followShift = 0;
 
@@ -228,6 +295,229 @@ class ShareCardCanvas {
       }
     }
     if (rotation != 0) canvas.restore();
+  }
+
+  /// Shadow of a glass slab. It stays outside the shape, so it never shows
+  /// through the glass. Tinted plum, because grey makes glass look dusty.
+  void glassShadow(ShareGlass g) {
+    const tint = Color(0xFF17122B);
+    final shape = _rrect(g.x, g.y, g.width, g.height, g.cornerRadius);
+    canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(g.rect.inflate(88))
+          ..addRRect(shape),
+      )
+      ..drawRRect(
+        shape.deflate(12).shift(const Offset(0, 26)),
+        Paint()
+          ..color = tint.withValues(alpha: 0.55)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20),
+      )
+      ..drawRRect(
+        shape.shift(const Offset(0, 3)),
+        Paint()
+          ..color = tint.withValues(alpha: 0.32)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      )
+      ..restore();
+  }
+
+  /// The material of a glass slab: the photo behind it is already frosted and
+  /// bent, this adds the light. It comes from the top left, runs along the
+  /// polished edge, and leaves again at the bottom right.
+  void glass(ShareGlass g) {
+    final rect = g.rect;
+    final light = g.isLight;
+    final shape = _rrect(g.x, g.y, g.width, g.height, g.cornerRadius);
+    final inner = shape.deflate(g.bevel);
+    Shader sweep(List<Color> colors, List<double> stops) =>
+        ui.Gradient.linear(rect.topLeft, rect.bottomRight, colors, stops);
+    Color white(double alpha) => Colors.white.withValues(alpha: alpha);
+
+    canvas
+      ..save()
+      ..clipRRect(shape);
+    if (!hasBackdrop) {
+      canvas.drawRect(
+        rect,
+        Paint()..color = Color(light ? 0xF2FAF7F2 : 0xD9232130),
+      );
+    }
+
+    // Body: a little milk where the light enters.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = sweep(
+          light
+              ? [white(0.34), white(0.04), white(0.16)]
+              : [white(0.17), white(0.01), white(0.07)],
+          const [0, 0.5, 1],
+        ),
+    );
+
+    // Two window reflections, cut off sharply like on a real pane.
+    final slant = g.height * 0.46;
+    canvas
+      ..save()
+      ..clipRRect(inner);
+    for (final (start, band) in const [(0.30, 0.25), (0.60, 0.055)]) {
+      final left = g.x + g.width * start;
+      final right = left + g.width * band;
+      canvas.drawPath(
+        Path()
+          ..moveTo(left + slant * 0.5, g.y)
+          ..lineTo(right + slant * 0.5, g.y)
+          ..lineTo(right - slant * 0.5, g.y + g.height)
+          ..lineTo(left - slant * 0.5, g.y + g.height)
+          ..close(),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            rect.topCenter,
+            rect.bottomCenter,
+            [white(light ? 0.34 : 0.13), white(light ? 0.05 : 0.015)],
+            const [0, 0.8],
+          ),
+      );
+    }
+    canvas.restore();
+
+    // The polished edge: brightest where light enters and where it leaves.
+    canvas
+      ..drawDRRect(
+        shape,
+        inner,
+        Paint()
+          ..shader = sweep(
+            [
+              white(light ? 0.42 : 0.30),
+              white(light ? 0.10 : 0.02),
+              white(light ? 0.08 : 0),
+              white(light ? 0.36 : 0.24),
+            ],
+            const [0, 0.36, 0.64, 1],
+          ),
+      )
+      ..drawPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(rect.inflate(30))
+          ..addRRect(shape),
+        Paint()
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4)
+          ..shader = sweep(
+            [white(0.9), white(0.22), white(0.08), white(0.75)],
+            const [0, 0.34, 0.66, 1],
+          ),
+      );
+    // Thick glass splits light: a breath of violet and coral inside the edge.
+    canvas
+      ..drawRRect(
+        shape.deflate(2.6),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..shader = ui.Gradient.linear(
+            rect.topRight,
+            rect.bottomLeft,
+            const [
+              Color(0xA6B9A6F2),
+              Color(0x00B9A6F2),
+              Color(0x00FF8A75),
+              Color(0xA6FF8A75),
+            ],
+            const [0, 0.34, 0.66, 1],
+          ),
+      )
+      // Where the edge meets the flat pane: shade on the lit side, light on
+      // the other.
+      ..drawRRect(
+        inner,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8
+          ..shader = sweep(
+            [
+              Color(light ? 0x3D2B2348 : 0x6614101F),
+              const Color(0x0014101F),
+              white(0),
+              white(light ? 0.9 : 0.5),
+            ],
+            const [0, 0.42, 0.6, 1],
+          ),
+      )
+      ..restore();
+
+    // Sharp outline: a hairline of light on a hairline of shade.
+    canvas
+      ..drawRRect(
+        shape.inflate(0.3),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.6
+          ..color = const Color(0x5214101F),
+      )
+      ..drawRRect(
+        shape.deflate(0.65),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3
+          ..shader = sweep(
+            [white(1), white(0.62), white(0.38), white(0.95)],
+            const [0, 0.34, 0.64, 1],
+          ),
+      );
+  }
+
+  /// Small raised tile on top of a glass slab.
+  void glassTile(
+    double x,
+    double y,
+    double w,
+    double h,
+    double radius, {
+    double strength = 1,
+  }) {
+    final shape = _rrect(x, y, w, h, radius);
+    final rect = shape.outerRect;
+    Shader sweep(double a, double b, double c) => ui.Gradient.linear(
+      rect.topLeft,
+      rect.bottomRight,
+      [
+        for (final alpha in [a, b, c]) Colors.white.withValues(alpha: alpha),
+      ],
+      const [0, 0.5, 1],
+    );
+    canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(rect.inflate(24))
+          ..addRRect(shape),
+      )
+      ..drawRRect(
+        shape.shift(const Offset(0, 4)),
+        Paint()
+          ..color = const Color(0x2B17122B)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      )
+      ..restore()
+      ..drawRRect(
+        shape,
+        Paint()
+          ..shader = sweep(0.62 * strength, 0.26 * strength, 0.42 * strength),
+      )
+      ..drawRRect(
+        shape.deflate(0.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..shader = sweep(1, 0.5, 0.9),
+      );
   }
 
   void grid(

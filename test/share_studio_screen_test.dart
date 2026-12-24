@@ -53,6 +53,49 @@ const _emptyMetrics = RunSummaryMetrics(
 );
 
 void main() {
+  group('Photo Glass material', () {
+    for (final template in PhotoGlassTemplateId.values) {
+      testWidgets('${template.name} frosts a photo, and fills in without one', (
+        tester,
+      ) async {
+        final data = ShareCardData(
+          metrics: _sampleMetrics,
+          soundPack: StradioSoundPack.catalog.first,
+          completedAt: DateTime(2026, 12, 24, 7, 15),
+        );
+        Future<void> pumpCard({required bool hasBackdrop}) => tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: FittedBox(
+                child: ShareCardView(
+                  scene: photoGlassScene(template),
+                  data: data,
+                  hasBackdrop: hasBackdrop,
+                  semanticLabel: template.name,
+                ),
+              ),
+            ),
+          ),
+        );
+        final frost = find.descendant(
+          of: find.byType(ShareCardView),
+          matching: find.byType(BackdropFilter),
+        );
+
+        await pumpCard(hasBackdrop: true);
+        expect(
+          frost,
+          findsNWidgets(template == PhotoGlassTemplateId.orbitalNexus ? 2 : 1),
+        );
+        expect(tester.takeException(), isNull);
+
+        await pumpCard(hasBackdrop: false);
+        expect(frost, findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group(
     'Phase 3B: ShareStudioScreen (Full-Screen Glassmorphism + 6 P2 Templates)',
     () {

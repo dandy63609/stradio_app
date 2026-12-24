@@ -773,6 +773,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
             : stickerScene(_stickerTemplate),
         data: _data,
         frosted: !highContrast,
+        hasBackdrop: !_isTransparentExport,
         reusePicture: !_busy,
         semanticLabel: _buildShareCaption(),
       ),

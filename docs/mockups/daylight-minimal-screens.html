@@ -763,6 +763,30 @@
     opacity: 0.88;
   }
 &lt;/style&gt;
+
+&lt;style id=&quot;photo-glass&quot;&gt;
+  /* Photo Glass material, shared by Classic Wave, Orbital Nexus and Topo Shard.
+     App: ShareGlass and ShareCardCanvas.glass in lib/widgets/share/share_card_canvas.dart */
+  .classic-glass { position: relative; z-index: 1; background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 0 !important; border-radius: 34px; box-shadow: 0 30px 46px -14px rgba(23,18,43,.62), 0 4px 12px rgba(23,18,43,.32) !important; overflow: visible !important; }
+  .classic-glass::before, .classic-glass::after { content: &quot;&quot;; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+  /* the flat pane: frosted photo, milk where light enters, two window reflections */
+  .classic-glass::before {
+    backdrop-filter: blur(10px) saturate(1.9) brightness(0.48); -webkit-backdrop-filter: blur(10px) saturate(1.9) brightness(0.48);
+    background:
+      linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.12) 36%, rgba(255,255,255,0.0675) 54%, transparent 54%, transparent 61%, rgba(255,255,255,0.096) 61%, rgba(255,255,255,0.0675) 65%, transparent 65%),
+      linear-gradient(135deg, rgba(255,255,255,0.17), rgba(255,255,255,0.01) 50%, rgba(255,255,255,0.07)),
+      linear-gradient(rgba(255,255,255,0.05), rgba(255,255,255,0.05));
+  }
+  /* the polished edge. In the app it also bends the photo (ShareGlass.edgeFilter), which CSS cannot do */
+  .classic-glass::after {
+    backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.02); -webkit-backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.02);
+    -webkit-mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;346&#x27; height=&#x27;379&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;337&#x27; height=&#x27;370&#x27; rx=&#x27;29.5&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat; mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;346&#x27; height=&#x27;379&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;337&#x27; height=&#x27;370&#x27; rx=&#x27;29.5&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat;
+    background: linear-gradient(135deg, rgba(255,255,255,0.3), rgba(255,255,255,0.02) 36%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.24)), linear-gradient(rgba(255,255,255,0.03), rgba(255,255,255,0.03));
+    box-shadow: inset 0 0 0 1.3px rgba(255,255,255,0.62), inset 1.5px 1.5px 1px rgba(255,255,255,0.75), inset -1.5px -1.5px 1px rgba(255,255,255,0.6), inset -3px 3px 3px rgba(185,166,242,.4), inset 3px -3px 3px rgba(255,138,117,.4);
+  }
+  .classic-glass { padding: 23.25px 21.25px 19.25px; }
+  .classic-glass &gt; .ed-wave-ribbon { position: absolute; left: 9px; right: 9px; bottom: 9px; width: calc(100% - 18px); border-radius: 0 0 25px 25px; }
+&lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
 &lt;div class=&quot;studio&quot;&gt;
@@ -1302,6 +1326,48 @@
     color: rgba(255, 255, 255, 0.90);
   }
 &lt;/style&gt;
+
+&lt;style id=&quot;photo-glass&quot;&gt;
+  /* Photo Glass material, shared by Classic Wave, Orbital Nexus and Topo Shard.
+     App: ShareGlass and ShareCardCanvas.glass in lib/widgets/share/share_card_canvas.dart */
+  .orb-lens { position: relative; z-index: 1; background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 0 !important; border-radius: 152px; box-shadow: 0 30px 46px -14px rgba(23,18,43,.62), 0 4px 12px rgba(23,18,43,.32) !important; overflow: visible !important; }
+  .orb-lens::before, .orb-lens::after { content: &quot;&quot;; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+  /* the flat pane: frosted photo, milk where light enters, two window reflections */
+  .orb-lens::before {
+    backdrop-filter: blur(10px) saturate(1.9) brightness(0.48); -webkit-backdrop-filter: blur(10px) saturate(1.9) brightness(0.48);
+    background:
+      linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.12) 36%, rgba(255,255,255,0.0675) 54%, transparent 54%, transparent 61%, rgba(255,255,255,0.096) 61%, rgba(255,255,255,0.0675) 65%, transparent 65%),
+      linear-gradient(135deg, rgba(255,255,255,0.17), rgba(255,255,255,0.01) 50%, rgba(255,255,255,0.07)),
+      linear-gradient(rgba(255,255,255,0.05), rgba(255,255,255,0.05));
+  }
+  /* the polished edge. In the app it also bends the photo (ShareGlass.edgeFilter), which CSS cannot do */
+  .orb-lens::after {
+    backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.02); -webkit-backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.02);
+    -webkit-mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;304&#x27; height=&#x27;304&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;295&#x27; height=&#x27;295&#x27; rx=&#x27;147.5&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat; mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;304&#x27; height=&#x27;304&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;295&#x27; height=&#x27;295&#x27; rx=&#x27;147.5&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat;
+    background: linear-gradient(135deg, rgba(255,255,255,0.3), rgba(255,255,255,0.02) 36%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.24)), linear-gradient(rgba(255,255,255,0.03), rgba(255,255,255,0.03));
+    box-shadow: inset 0 0 0 1.3px rgba(255,255,255,0.62), inset 1.5px 1.5px 1px rgba(255,255,255,0.75), inset -1.5px -1.5px 1px rgba(255,255,255,0.6), inset -3px 3px 3px rgba(185,166,242,.4), inset 3px -3px 3px rgba(255,138,117,.4);
+  }
+  .orb-dock { position: relative; z-index: 1; background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 0 !important; border-radius: 30px; box-shadow: 0 30px 46px -14px rgba(23,18,43,.62), 0 4px 12px rgba(23,18,43,.32) !important; overflow: visible !important; }
+  .orb-dock::before, .orb-dock::after { content: &quot;&quot;; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+  /* the flat pane: frosted photo, milk where light enters, two window reflections */
+  .orb-dock::before {
+    backdrop-filter: blur(10px) saturate(1.9) brightness(0.48); -webkit-backdrop-filter: blur(10px) saturate(1.9) brightness(0.48);
+    background:
+      linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.12) 36%, rgba(255,255,255,0.0675) 54%, transparent 54%, transparent 61%, rgba(255,255,255,0.096) 61%, rgba(255,255,255,0.0675) 65%, transparent 65%),
+      linear-gradient(135deg, rgba(255,255,255,0.17), rgba(255,255,255,0.01) 50%, rgba(255,255,255,0.07)),
+      linear-gradient(rgba(255,255,255,0.05), rgba(255,255,255,0.05));
+  }
+  /* the polished edge. In the app it also bends the photo (ShareGlass.edgeFilter), which CSS cannot do */
+  .orb-dock::after {
+    backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.02); -webkit-backdrop-filter: blur(0.8px) saturate(1.35) brightness(1.02);
+    -webkit-mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;346&#x27; height=&#x27;118&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;337&#x27; height=&#x27;109&#x27; rx=&#x27;25.5&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat; mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;346&#x27; height=&#x27;118&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;337&#x27; height=&#x27;109&#x27; rx=&#x27;25.5&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat;
+    background: linear-gradient(135deg, rgba(255,255,255,0.3), rgba(255,255,255,0.02) 36%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.24)), linear-gradient(rgba(255,255,255,0.03), rgba(255,255,255,0.03));
+    box-shadow: inset 0 0 0 1.3px rgba(255,255,255,0.62), inset 1.5px 1.5px 1px rgba(255,255,255,0.75), inset -1.5px -1.5px 1px rgba(255,255,255,0.6), inset -3px 3px 3px rgba(185,166,242,.4), inset 3px -3px 3px rgba(255,138,117,.4);
+  }
+  .orb-lens { z-index: 10; overflow: hidden !important; box-shadow: 0 0 22px -4px rgba(23,18,43,.55) !important; }
+  .orb-ring-svg { inset: 13.5px; }
+  .orb-dock { z-index: 5; padding: 27.25px 19.25px 17.25px; }
+&lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
 &lt;div class=&quot;studio&quot;&gt;
@@ -1565,6 +1631,38 @@
     .clip-badge-chamfer {
       clip-path: polygon(8px 0%, 100% 0%, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0% 100%, 0% 8px);
     }
+&lt;/style&gt;
+
+&lt;style id=&quot;photo-glass&quot;&gt;
+  /* Photo Glass material, shared by Classic Wave, Orbital Nexus and Topo Shard.
+     App: ShareGlass and ShareCardCanvas.glass in lib/widgets/share/share_card_canvas.dart */
+  .backdrop-blur-2xl { position: relative; z-index: 1; background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 0 !important; border-radius: 0px; box-shadow: 0 30px 46px -14px rgba(23,18,43,.62), 0 4px 12px rgba(23,18,43,.32) !important; overflow: visible !important; }
+  .backdrop-blur-2xl::before, .backdrop-blur-2xl::after { content: &quot;&quot;; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+  /* the flat pane: frosted photo, milk where light enters, two window reflections */
+  .backdrop-blur-2xl::before {
+    backdrop-filter: blur(10px) saturate(1.6) brightness(0.96); -webkit-backdrop-filter: blur(10px) saturate(1.6) brightness(0.96);
+    background:
+      linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.3) 36%, rgba(255,255,255,0.175) 54%, transparent 54%, transparent 61%, rgba(255,255,255,0.24) 61%, rgba(255,255,255,0.175) 65%, transparent 65%),
+      linear-gradient(135deg, rgba(255,255,255,0.34), rgba(255,255,255,0.04) 50%, rgba(255,255,255,0.16)),
+      linear-gradient(rgba(255,255,255,0.48), rgba(255,255,255,0.48));
+  }
+  /* the polished edge. In the app it also bends the photo (ShareGlass.edgeFilter), which CSS cannot do */
+  .backdrop-blur-2xl::after {
+    backdrop-filter: blur(0.8px) saturate(1.5) brightness(1.06); -webkit-backdrop-filter: blur(0.8px) saturate(1.5) brightness(1.06);
+    -webkit-mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;356&#x27; height=&#x27;399&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;347&#x27; height=&#x27;390&#x27; rx=&#x27;0&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat; mask: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;356&#x27; height=&#x27;399&#x27;%3E%3Crect x=&#x27;4.5&#x27; y=&#x27;4.5&#x27; width=&#x27;347&#x27; height=&#x27;390&#x27; rx=&#x27;0&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23000&#x27; stroke-width=&#x27;9&#x27;/%3E%3C/svg%3E&quot;) 0 0 / 100% 100% no-repeat;
+    background: linear-gradient(135deg, rgba(255,255,255,0.42), rgba(255,255,255,0.1) 36%, rgba(255,255,255,0.08) 64%, rgba(255,255,255,0.36)), linear-gradient(rgba(255,255,255,0.16), rgba(255,255,255,0.16));
+    box-shadow: inset 0 0 0 1.3px rgba(255,255,255,0.62), inset 1.5px 1.5px 1px rgba(255,255,255,0.75), inset -1.5px -1.5px 1px rgba(255,255,255,0.6), inset -3px 3px 3px rgba(185,166,242,.4), inset 3px -3px 3px rgba(255,138,117,.4);
+  }
+  /* A filter on the parent hides the photo from the glass, so the shadow sits on the card instead */
+  .filter:has(&gt; .backdrop-blur-2xl) { filter: none !important; }
+  .backdrop-blur-2xl { padding: 21px !important; }
+  .backdrop-blur-2xl &gt; .mix-blend-soft-light, .backdrop-blur-2xl &gt; .blur-xl { display: none; }
+  .backdrop-blur-2xl .grid &gt; .rounded-md, .backdrop-blur-2xl .bg-white\/80.p-2 { background: linear-gradient(135deg, rgba(255,255,255,.62), rgba(255,255,255,.26) 50%, rgba(255,255,255,.42)); border-color: rgba(255,255,255,.8); backdrop-filter: none; box-shadow: 0 4px 10px rgba(23,18,43,.17); }
+  .backdrop-blur-2xl [class*=&quot;text-[#625D72]&quot;], .backdrop-blur-2xl [class*=&quot;text-outline&quot;], .backdrop-blur-2xl [class*=&quot;text-[#78767C]&quot;], .backdrop-blur-2xl [class*=&quot;variant&quot;], .backdrop-blur-2xl [class*=&quot;text-text-&quot;]:not([class*=&quot;text-text-primary&quot;]), .backdrop-blur-2xl [class*=&quot;secondary&quot;] { color: #35313F; }
+  .backdrop-blur-2xl [class*=&quot;text-[#46509E]&quot;] { color: #2F3780; }
+  .backdrop-blur-2xl [class*=&quot;text-[#B53D28]&quot;] { color: #8C2513; }
+  .backdrop-blur-2xl [class*=&quot;text-[#A995DB]&quot;] { color: #4B3590; }
+  .backdrop-blur-2xl [class*=&quot;text-[#FF765F]&quot;] { color: #B8341D; }
 &lt;/style&gt;
 &lt;/head&gt;
 &lt;body class=&quot;bg-black min-h-screen text-text-primary antialiased selection:bg-secondary-container selection:text-white flex justify-center items-center p-0 sm:py-6&quot;&gt;&lt;svg aria-hidden=&quot;true&quot; class=&quot;inline-defs-container&quot; style=&quot;position:absolute;width:0;height:0;overflow:hidden&quot;&gt;&lt;/svg&gt;

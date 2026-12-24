@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../evaluation/run_metrics_calculator.dart';
 import '../../l10n/stradio_strings.dart';
@@ -249,6 +250,7 @@ class ShareCardView extends StatefulWidget {
     required this.data,
     required this.semanticLabel,
     this.frosted = true,
+    this.hasBackdrop = true,
     this.reusePicture = true,
   });
 
@@ -258,6 +260,10 @@ class ShareCardView extends StatefulWidget {
 
   /// Turn off when nothing is behind the card (transparent export).
   final bool frosted;
+
+  /// False when the card is saved without a photo. Photo Glass then gets a
+  /// fill of its own.
+  final bool hasBackdrop;
 
   /// Draws each layer once and reuses the picture while the card moves. Turn
   /// off while exporting, so the file is drawn at full resolution.
@@ -287,7 +293,12 @@ class _ShareCardViewState extends State<ShareCardView> {
   void didUpdateWidget(ShareCardView old) {
     super.didUpdateWidget(old);
     _pictures.allowSnapshotting = widget.reusePicture;
-    if (old.scene != widget.scene || old.data != widget.data) _pictures.clear();
+    if (old.scene != widget.scene ||
+        old.data != widget.data ||
+        old.hasBackdrop != widget.hasBackdrop ||
+        old.frosted != widget.frosted) {
+      _pictures.clear();
+    }
   }
 
   @override
@@ -330,6 +341,7 @@ class _ShareCardViewState extends State<ShareCardView> {
   Widget build(BuildContext context) {
     final scene = widget.scene;
     final bleed = scene.bleed;
+    final hasBackdrop = widget.frosted && widget.hasBackdrop;
     return Semantics(
       image: true,
       label: widget.semanticLabel,
@@ -340,12 +352,11 @@ class _ShareCardViewState extends State<ShareCardView> {
           clipBehavior: Clip.none,
           children: [
             for (final layer in scene.layers) ...[
-              if (layer.glass case final glass? when widget.frosted)
-                Positioned(
-                  left: glass.x,
-                  top: glass.y,
-                  width: glass.width,
-                  height: glass.height,
+              // Photo Glass (bevel > 0) without a photo is filled instead
+              if (layer.glass case final glass?
+                  when widget.frosted && (hasBackdrop || glass.bevel == 0)) ...[
+                Positioned.fromRect(
+                  rect: glass.rect,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(glass.radius),
                     child: BackdropFilter(
@@ -354,6 +365,15 @@ class _ShareCardViewState extends State<ShareCardView> {
                     ),
                   ),
                 ),
+                if (glass.bevel > 0)
+                  Positioned.fromRect(
+                    rect: glass.rect,
+                    child: ClipPath(
+                      clipper: _BevelClipper(glass),
+                      child: _BentPhoto(glass: glass),
+                    ),
+                  ),
+              ],
               Positioned(
                 left: -bleed,
                 top: -bleed,
@@ -367,6 +387,7 @@ class _ShareCardViewState extends State<ShareCardView> {
                       layer: layer,
                       data: widget.data,
                       bleed: bleed,
+                      hasBackdrop: hasBackdrop,
                       logo: _images[_logo],
                       ribbon: _images[_ribbon],
                       orb: _images[_orb],
@@ -382,11 +403,87 @@ class _ShareCardViewState extends State<ShareCardView> {
   }
 }
 
+/// Keeps only the polished edge of a glass slab.
+class _BevelClipper extends CustomClipper<Path> {
+  const _BevelClipper(this.glass);
+
+  final ShareGlass glass;
+
+  @override
+  Path getClip(Size size) {
+    final shape = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(glass.cornerRadius),
+    );
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(shape)
+      ..addRRect(shape.deflate(glass.bevel));
+  }
+
+  @override
+  bool shouldReclip(_BevelClipper old) => old.glass != glass;
+}
+
+/// The photo behind the polished edge, bent as by the rim of a lens. Works like
+/// Flutter's own `RawMagnifier`: the filter needs to know where it is painted,
+/// which a `BackdropFilter` widget cannot tell it.
+class _BentPhoto extends LeafRenderObjectWidget {
+  const _BentPhoto({required this.glass});
+
+  final ShareGlass glass;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBentPhoto(glass);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBentPhoto renderObject) {
+    renderObject.glass = glass;
+  }
+}
+
+class _RenderBentPhoto extends RenderProxyBox {
+  _RenderBentPhoto(this._glass);
+
+  ShareGlass _glass;
+  set glass(ShareGlass value) {
+    if (_glass == value) return;
+    _glass = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {}
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  BackdropFilterLayer? get layer => super.layer as BackdropFilterLayer?;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final filter = _glass.edgeFilter(size.center(offset));
+    final bent = layer ?? BackdropFilterLayer();
+    bent.filter = filter;
+    layer = bent;
+    context.pushLayer(bent, super.paint, offset);
+  }
+}
+
 class _LayerPainter extends CustomPainter {
   const _LayerPainter({
     required this.layer,
     required this.data,
     required this.bleed,
+    required this.hasBackdrop,
     required this.logo,
     required this.ribbon,
     required this.orb,
@@ -395,6 +492,7 @@ class _LayerPainter extends CustomPainter {
   final ShareCardLayer layer;
   final ShareCardData data;
   final double bleed;
+  final bool hasBackdrop;
   final ui.Image? logo;
   final ui.Image? ribbon;
   final ui.Image? orb;
@@ -409,6 +507,7 @@ class _LayerPainter extends CustomPainter {
         logoImage: logo,
         ribbonImage: ribbon,
         orbImage: orb,
+        hasBackdrop: hasBackdrop,
       ),
       data,
     );
@@ -419,6 +518,7 @@ class _LayerPainter extends CustomPainter {
   bool shouldRepaint(_LayerPainter old) =>
       old.layer != layer ||
       old.data != data ||
+      old.hasBackdrop != hasBackdrop ||
       old.logo != logo ||
       old.ribbon != ribbon ||
       old.orb != orb;

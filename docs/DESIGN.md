@@ -302,10 +302,12 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
   1. **`Share Rhythm Card`** (solid Midnight pill): Triggers the native OS share sheet (`share_plus` / Android Intent / iOS `UIActivityViewController`) with **both** the rendered Rhythm Card image **and** a pre-composed run summary message/caption automatically included so sharing to WhatsApp, Telegram, or Messages works in one tap.
   2. **`Instagram story export 9:16`** (light pill): Opens the full 9:16 Story Export suite (`Transparent Sticker` / `Photo Glass`).
 - **Purpose:** Lets the runner switch between **Transparent Sticker / Liquid Glass** and **Photo Glass** in the top 2-option navbar pill (`Transparent Sticker | Photo Glass`), plus toggle card themes in the sub-navbar below.
-- **Photo Glass Optical Glassmorphism Spec (`story_12` to `story_14`):** Rejects flat milky blur boxes (`bg-white/70`) in favor of true multi-layer optical glassmorphism:
-  - *Directional Translucent Glass Body:* 4-stop diagonal gradient (`rgba(255,255,255,0.44)` -> `0.16` -> `0.06` -> `0.26`) paired with `backdrop-filter: blur(16px) saturate(220%) brightness(1.08)` so background photo colors glow vividly through the glass.
-  - *Specular Catchlight & Rim:* `1.25px` translucent white rim (`rgba(255,255,255,0.62)`), top-left inset catchlight (`0 1.5px 1.5px rgba(255,255,255,0.92)`), and a subtle diagonal corner reflection overlay (`125deg`, `46%` to `0%` white).
-  - *Sub-Tiles & Depth:* Inner telemetry pods use lighter crystal glass (`46%` to `20%` white gradient, `12px` blur) floating above deep ambient shadows (`0 24px 52px -12px rgba(8,12,22,0.48)`).
+- **Photo Glass Optical Glassmorphism Spec (`story_12` to `story_14`):** One glass material for all three cards (`ShareGlass.smoked` / `ShareGlass.crystal` and `ShareCardCanvas.glass`). The photo must stay recognisable inside the glass, and every text must stay readable on any photo.
+  - *Flat pane:* `blur(10px)`, strong saturation, and a tone curve. Smoked glass (`Classic Wave`, `Orbital Nexus`, white text): `saturate(190%)`, brightness `0.48`, lift `0.05`. Crystal glass (`Topo Shard`, dark text): `saturate(160%)`, brightness `0.5`, lift `0.48`.
+  - *Polished edge:* the outer `9px` stay clear (`0.8px` blur) and bend the photo inwards by `44px`, like the rim of a lens. It needs its own backdrop pass (`_BentPhoto`), so use it on large slabs only.
+  - *Light:* enters at the top left and leaves at the bottom right: `1.3px` white rim, soft inner glow, two sharp diagonal window reflections, and a breath of violet and coral inside the edge.
+  - *Depth:* plum-tinted shadow outside the shape only (`glassShadow`). The Orbital Nexus dial shadow is drawn under the numbers. Topo Shard tiles are raised glass (`glassTile`).
+  - *No photo:* with the `None` backdrop or high contrast the glass gets a solid fill (`#FAF7F2` at 95% or `#232130` at 85%), because there is nothing to frost.
 - **Transparent Sticker & Liquid Glass Series:**
   - `story_06_aura_wave` (`16178858045008238785`): Frosted Alabaster sticker with 20 cadence stem bars and bottom acoustic ribbon wave.
   - `story_07_sonic_dial` (`0d39adbba7224c97bea508340ae544d0`): Smoked Obsidian sticker with circular Cadence Resonance Dial (`156 SPM`).
