@@ -266,6 +266,19 @@ class StradioStringsEn extends StradioStrings {
       'Not saved. Allow Stradio to add photos in your phone settings.';
 
   @override
+  String get cameraAccessDeniedMessage =>
+      'No access. Allow it for Stradio in your phone settings.';
+
+  @override
+  String get photoLoadFailedMessage =>
+      'This photo could not be opened. Try another one.';
+
+  @override
+  String sleptNote(int seconds) =>
+      'Your phone paused Stradio for ${seconds < 90 ? '$seconds seconds' : '${(seconds / 60).round()} minutes'}. '
+      'That time and its steps are not counted.';
+
+  @override
   String get storyReadyMessage => '9:16 Story PNG ready to share.';
 
   @override

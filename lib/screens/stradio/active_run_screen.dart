@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -121,6 +122,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   Timer? _stepPulseTimer;
   Timer? _holdHintTimer;
   double _activeDurationSeconds = 0.0;
+  int _readingsSinceTick = 0;
+  int _sleptSeconds = 0;
 
   AlgorithmVariant get _primaryVariant => AlgorithmVariant.a1MidpointRaw;
   List<DetectionEvent> get _primaryDetections =>
@@ -189,6 +192,25 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     if (state == AppLifecycleState.paused && _hasStartedRun) {
       unawaited(_flushActiveSessionCache());
     }
+    if (state == AppLifecycleState.resumed) _tellAboutSleep();
+  }
+
+  /// Steps in this time are unknown, so the runner should not have to guess.
+  void _tellAboutSleep() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (_sleptSeconds == 0 || state != AppLifecycleState.resumed) return;
+    final note = StradioStrings.of(widget.language).sleptNote(_sleptSeconds);
+    _sleptSeconds = 0;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        key: const Key('slept_note'),
+        content: Text(note),
+        duration: const Duration(seconds: 8),
+        behavior: SnackBarBehavior.floating,
+        // Keeps the buttons below free.
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 160),
+      ),
+    );
   }
 
   void _onMusicInterruption() {
@@ -287,7 +309,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     try {
       _recordingId = await _store.nextId(DateTime.now());
       final available = await _recordingService.isAccelerometerAvailable(
-        timeout: const Duration(milliseconds: 800),
+        timeout: const Duration(seconds: 2),
       );
       if (!mounted) return;
 
@@ -337,7 +359,18 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
   void _startElapsedTicker() {
     _runClock.start((secondsPassed) {
+      final readings = _readingsSinceTick;
+      _readingsSinceTick = 0;
       if (!mounted || _streamState != _RunStreamState.running) return;
+      if (defaultTargetPlatform == TargetPlatform.iOS &&
+          RunClock.wasAsleep(
+            secondsPassed: secondsPassed,
+            readings: readings,
+          )) {
+        _sleptSeconds += secondsPassed;
+        _tellAboutSleep();
+        return;
+      }
       final before = _activeDurationSeconds ~/ 10;
       setState(() => _activeDurationSeconds += secondsPassed);
       _audioEngine.updateCadence(_currentLiveCadenceSpm());
@@ -400,6 +433,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   void _handleIncomingSample(SensorSample sample) {
     if (!mounted || _streamState != _RunStreamState.running) return;
 
+    _readingsSinceTick++;
     if (_recentHealthSamples.length >= _healthRingCapacity) {
       _recentHealthSamples.removeFirst();
     }

@@ -14,6 +14,10 @@ enum AudioFocusEvent {
   /// The brief interruption is over.
   gained,
 
+  /// iPhone only: another app keeps the sound, but this app stays awake next to
+  /// it. The sound output has to be started again, without music.
+  outputKept,
+
   /// Earphones were unplugged or Bluetooth disconnected.
   earphonesRemoved,
 }
@@ -22,8 +26,7 @@ enum AudioFocusEvent {
 enum AudioFocusResult {
   granted,
 
-  /// A call is active. Android sends [AudioFocusEvent.gained] when it ends; on
-  /// iPhone the runner turns the music on again.
+  /// A call is active. [AudioFocusEvent.gained] follows when it ends.
   delayed,
   denied,
 }

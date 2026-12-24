@@ -683,6 +683,47 @@ void main() {
       await engine.dispose();
     });
 
+    test(
+      'sound output is started again after a call or next to Spotify',
+      () async {
+        final focus = _FakeFocus();
+        final output = <bool>[];
+        final engine = StradioAudioEngine(
+          primaryLoopBackend: NoopAudioLoopBackend(),
+          secondaryLoopBackend: NoopAudioLoopBackend(),
+          sfxBackend: NoopStepSfxBackend(),
+          focusBackend: focus,
+          fadeDuration: Duration.zero,
+          keepOutputOn: output.add,
+        );
+        focus.send!(AudioFocusEvent.outputKept);
+        expect(output, isEmpty, reason: 'no run');
+
+        await engine.startSession();
+        focus.send!(AudioFocusEvent.lostBriefly);
+        focus.send!(AudioFocusEvent.outputKept);
+        expect(output, [true, true]);
+        expect(
+          engine.isMusicInterrupted,
+          isTrue,
+          reason: 'Spotify has the sound',
+        );
+        focus.send!(AudioFocusEvent.gained);
+        expect(output, [true, true, true]);
+        expect(engine.isMusicInterrupted, isFalse);
+        await engine.dispose();
+      },
+    );
+
+    test('a sleeping phone is told apart from a busy one', () {
+      bool asleep(int seconds, int readings) =>
+          RunClock.wasAsleep(secondsPassed: seconds, readings: readings);
+      expect(asleep(240, 60), isTrue);
+      expect(asleep(240, 24000), isFalse, reason: 'only the timer was late');
+      expect(asleep(1, 0), isFalse);
+      expect(asleep(5, 100), isFalse);
+    });
+
     test('sound can be turned off and on while the run goes on', () async {
       final engine = StradioAudioEngine.noop();
       await engine.startSession();
@@ -773,6 +814,8 @@ void main() {
       ('17', Size(402, 874), 62.0, 34.0),
       ('Air', Size(420, 912), 68.0, 34.0),
       ('17 Pro Max', Size(440, 956), 62.0, 34.0),
+      ('SE with large text', Size(375, 667), 20.0, 0.0),
+      ('13 mini with large text', Size(375, 812), 50.0, 34.0),
     ]) {
       testWidgets(
         'Every screen works on iPhone $name',
@@ -784,6 +827,12 @@ void main() {
             ..physicalSize = size
             ..padding = FakeViewPadding(top: top, bottom: bottom)
             ..viewPadding = FakeViewPadding(top: top, bottom: bottom);
+          if (name.endsWith('large text')) {
+            addTearDown(tester.platformDispatcher.clearAllTestValues);
+            tester.platformDispatcher
+              ..textScaleFactorTestValue = 3
+              ..platformBrightnessTestValue = Brightness.dark;
+          }
 
           Future<void> expectReachable(String key) async {
             final finder = find.byKey(Key(key));

@@ -1,16 +1,49 @@
 #!/usr/bin/env bash
-# Runs tool/ios_smoke.dart on the simulator $DEVICE, takes a picture at every
-# "SHOW" line, and checks that steps are still counted in the background.
+# Runs tool/ios_smoke.dart on the simulator $DEVICE and takes pictures. Puts the
+# app through what happens on a real run: another app in front, another music
+# app, iOS putting it to sleep, a forced close and an update.
 set -euo pipefail
 
 APP=com.stradio.app
+OTHER=com.stradio.otherapp
+BUILD=build/ios/iphonesimulator/Runner.app
 mkdir -p smoke
-xcrun simctl install "$DEVICE" build/ios/iphonesimulator/Runner.app
-xcrun simctl launch "$DEVICE" "$APP"
-LOG="$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/smoke.log"
+
+# Another music app
+mkdir -p build/OtherApp.app
+xcrun -sdk iphonesimulator swiftc -parse-as-library \
+  -target "$(uname -m)-apple-ios15.0-simulator" \
+  tool/ios_other_app.swift -o build/OtherApp.app/OtherApp
+cat > build/OtherApp.app/Info.plist <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$OTHER</string>
+<key>CFBundleExecutable</key><string>OtherApp</string>
+<key>CFBundleName</key><string>OtherApp</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1</string>
+<key>MinimumOSVersion</key><string>15.0</string>
+<key>UILaunchScreen</key><dict/>
+<key>UIBackgroundModes</key><array><string>audio</string></array>
+</dict></plist>
+PLIST
+codesign --force --sign - build/OtherApp.app
+xcrun simctl install "$DEVICE" build/OtherApp.app
+
+xcrun simctl install "$DEVICE" "$BUILD"
+xcrun simctl privacy "$DEVICE" grant photos-add "$APP"
+
+log() { echo "$(xcrun simctl get_app_container "$DEVICE" "$APP" data)/Documents/smoke.log"; }
+start() { PID="$(xcrun simctl launch "$DEVICE" "$APP" | sed 's/.*: //')"; }
+start
+LOG="$(log)"
 
 picture() { xcrun simctl io "$DEVICE" screenshot "smoke/$1.png" >/dev/null 2>&1; }
 steps() { grep ' RUN ' "$LOG" | tail -1 | sed -E 's/.* ([0-9]+) steps.*/\1/'; }
+seconds() { grep ' RUN ' "$LOG" | tail -1 | sed -E 's/.* RUN ([0-9]+) s.*/\1/'; }
+fail() { echo "FAILED: $1"; exit 1; }
 finish() {
   cp "$LOG" smoke/smoke.log 2>/dev/null || true
   cat smoke/smoke.log 2>/dev/null || true
@@ -20,7 +53,7 @@ trap finish EXIT
 wait_for() {
   for _ in $(seq 1 150); do
     if grep -q "$1" "$LOG" 2>/dev/null; then return 0; fi
-    if grep -q ' ERROR ' "$LOG" 2>/dev/null; then echo "The app reported an error."; return 1; fi
+    if grep -q ' ERROR ' "$LOG" 2>/dev/null; then picture error; echo "The app reported an error."; return 1; fi
     sleep 1
   done
   echo "Nothing happened: $1"
@@ -39,15 +72,54 @@ sleep 5
 BEFORE="$(steps)"
 sleep 40
 AFTER="$(steps)"
-echo "Steps in the background: $BEFORE -> $AFTER"
+echo "Steps with another app in front: $BEFORE -> $AFTER"
+(( AFTER - BEFORE >= 60 )) || fail "Step counting stopped in the background."
+
+# iOS gives an interrupted app about 30 seconds. After that only sound helps.
+xcrun simctl launch "$DEVICE" "$OTHER"
+sleep 45
+picture other
+grep -c 'music off' "$LOG" | sed 's/^/Seconds without music next to the other music app: /' || true
+BEFORE="$(steps)"
+sleep 30
+AFTER="$(steps)"
+echo "Steps next to another music app: $BEFORE -> $AFTER"
+(( AFTER - BEFORE >= 45 )) || fail "Another music app stopped the step counting."
+xcrun simctl terminate "$DEVICE" "$OTHER"
+
+# iOS puts the app to sleep anyway
+kill -STOP "$PID"
+BEFORE="$(seconds)"
+sleep 20
+kill -CONT "$PID"
+sleep 5
+AFTER="$(seconds)"
+echo "Run time around 20 seconds of sleep: $BEFORE s -> $AFTER s"
+(( AFTER - BEFORE <= 9 )) || fail "Sleep was counted as running."
 xcrun simctl launch "$DEVICE" "$APP"
 
+wait_for 'SHOW slept'; sleep 1; picture slept
 wait_for 'SHOW summary'; sleep 1; picture summary
 wait_for 'SHOW share'; sleep 1; picture share
-wait_for ' DONE'
+wait_for 'SHOW save'; sleep 1; picture save
+wait_for ' DONE 1'
+
+# Forced close in the middle of a run, on a dark phone with the largest text
+xcrun simctl terminate "$DEVICE" "$APP"
+xcrun simctl ui "$DEVICE" appearance dark
+xcrun simctl ui "$DEVICE" content_size accessibility-extra-extra-extra-large
+start
+wait_for 'SHOW killme'; sleep 1; picture large_text
+xcrun simctl terminate "$DEVICE" "$APP"
+
+# Update, then no access to Photos
+xcrun simctl install "$DEVICE" "$BUILD"
+xcrun simctl privacy "$DEVICE" revoke photos-add "$APP"
+start
+LOG="$(log)"
+wait_for 'SHOW recovery'; sleep 1; picture recovery
+wait_for 'SHOW recovered'; sleep 1; picture recovered
+wait_for ' DONE 3'
 
 if grep ' ERROR ' "$LOG"; then exit 1; fi
-if (( AFTER - BEFORE < 60 )); then
-  echo "Step counting stopped in the background."
-  exit 1
-fi
+echo "All situations passed."

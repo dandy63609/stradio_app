@@ -22,6 +22,11 @@ class RunClock {
     });
   }
 
+  /// Whether an iPhone had put the app to sleep: a long gap in which the motion
+  /// sensor (100 readings per second) delivered next to nothing.
+  static bool wasAsleep({required int secondsPassed, required int readings}) =>
+      secondsPassed > 5 && readings < secondsPassed * 10;
+
   void stop() {
     _timer?.cancel();
     _timer = null;

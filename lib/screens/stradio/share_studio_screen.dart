@@ -207,17 +207,21 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
         _statusIsError = false;
       });
     } on PlatformException catch (error) {
+      debugPrint('Photo failed: $error');
       if (!mounted) return;
       setState(() {
         _statusIsError = true;
-        _statusMessage =
-            'Permission needed for ${source == ImageSource.camera ? "camera" : "gallery"}: ${error.message ?? error.code}';
+        _statusMessage = error.code.contains('denied')
+            ? StradioStrings.of(widget.language).cameraAccessDeniedMessage
+            : StradioStrings.of(widget.language).photoLoadFailedMessage;
       });
     } on Object catch (error) {
+      debugPrint('Photo failed: $error');
       if (!mounted) return;
       setState(() {
         _statusIsError = true;
-        _statusMessage = 'Could not load photo: $error';
+        _statusMessage = StradioStrings.of(widget.language)
+            .photoLoadFailedMessage;
       });
     }
   }

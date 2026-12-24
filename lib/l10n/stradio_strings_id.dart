@@ -265,6 +265,19 @@ class StradioStringsId extends StradioStrings {
       'Belum tersimpan. Izinkan Stradio menambah foto di pengaturan HP.';
 
   @override
+  String get cameraAccessDeniedMessage =>
+      'Tidak ada akses. Izinkan Stradio di pengaturan HP.';
+
+  @override
+  String get photoLoadFailedMessage =>
+      'Foto ini tidak bisa dibuka. Coba foto lain.';
+
+  @override
+  String sleptNote(int seconds) =>
+      'HP menghentikan Stradio selama ${seconds < 90 ? '$seconds detik' : '${(seconds / 60).round()} menit'}. '
+      'Waktu dan langkahnya tidak dihitung.';
+
+  @override
   String get storyReadyMessage => 'PNG Story 9:16 siap dibagikan.';
 
   @override

@@ -66,8 +66,18 @@ class _SoLoudRuntime {
       SoLoud.instance.setAudioDeviceIdleTimeout(
         on ? null : const Duration(milliseconds: 500),
       );
+      if (on && SoLoud.instance.isInitialized) unawaited(_startOutput());
     } on Object catch (error) {
       debugPrint('Sound output setting failed: $error');
+    }
+  }
+
+  /// iOS stops the output during a call. SoLoud does not always notice the end.
+  static Future<void> _startOutput() async {
+    try {
+      await SoLoud.instance.startAudioDevice();
+    } on Object catch (error) {
+      debugPrint('Sound output did not start: $error');
     }
   }
 }
@@ -529,6 +539,11 @@ class StradioAudioEngine {
   // --- Calls, other apps and earphones ---
 
   void _onFocusEvent(AudioFocusEvent event) {
+    if (event == AudioFocusEvent.gained ||
+        event == AudioFocusEvent.outputKept) {
+      if (_isSessionActive) _keepOutputOn(true);
+    }
+    if (event == AudioFocusEvent.outputKept) return;
     if (event == AudioFocusEvent.gained) {
       if (isMusicInterrupted && _resumeMusicOnGain) _endInterruption();
       return;

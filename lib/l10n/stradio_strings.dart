@@ -133,6 +133,9 @@ abstract class StradioStrings {
   String get savedToGalleryMessage;
   String get savedToPhotosMessage;
   String get photosAccessDeniedMessage;
+  String get cameraAccessDeniedMessage;
+  String get photoLoadFailedMessage;
+  String sleptNote(int seconds);
   String get storyReadyMessage;
   String get stickerReadyMessage;
   String get noCadenceSamplesYet;

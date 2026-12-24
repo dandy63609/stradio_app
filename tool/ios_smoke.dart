@@ -11,13 +11,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
-import 'package:flutter_test/flutter_test.dart' show LiveWidgetController, find;
+import 'package:flutter_test/flutter_test.dart'
+    show Finder, LiveWidgetController, find;
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:stradio_app/l10n/stradio_strings.dart';
 import 'package:stradio_app/main.dart';
 import 'package:stradio_app/services/audio_focus_service.dart';
 import 'package:stradio_app/services/foreground_notification_service.dart';
 import 'package:stradio_app/services/preferences_service.dart';
+import 'package:stradio_app/services/recording_repository.dart';
 import 'package:stradio_app/services/recording_service.dart';
 
 late final File _log;
@@ -84,23 +87,49 @@ Future<void> _show(String name) async {
   await _wait(6);
 }
 
-Future<void> _drive() async {
-  final app = LiveWidgetController(WidgetsBinding.instance);
+final _app = LiveWidgetController(WidgetsBinding.instance);
 
+Finder _key(String key) => find.byKey(Key(key));
+
+Future<void> _tap(String key) async {
+  await _app.ensureVisible(_key(key));
+  await _wait(1);
+  await _app.tap(_key(key));
+  await _wait(3);
+}
+
+Future<void> _startRun() async {
+  await _wait(6);
+  await _show('home');
+  await _app.timedDrag(
+    _key('swipe_to_start_pill'),
+    const Offset(340, 0),
+    const Duration(milliseconds: 500),
+  );
+}
+
+Future<void> _saveReport(String Function(StradioStrings) expected) async {
+  await _tap('export_ig_story_button');
+  await _show('share');
+  await _tap('share_rhythm_open_studio_button');
+  await _tap('share_save_gallery_button');
+  await _wait(6);
+  final texts = AppLanguage.values.map((l) => expected(StradioStrings.of(l)));
+  final shown = texts.where((text) => find.text(text).evaluate().isNotEmpty);
+  if (shown.isEmpty) throw StateError('Not on the screen: ${texts.first}');
+  _write('CHECK ${shown.first}');
+  await _show('save');
+}
+
+/// First start: a whole run, with other apps in between.
+Future<void> _wholeRun() async {
   // The native side must answer both channels.
   final focus = PlatformAudioFocus();
   _write('CHECK audio session: ${(await focus.request()).name}');
   await focus.share();
   await focus.abandon();
 
-  await _wait(6);
-  await _show('home');
-
-  await app.timedDrag(
-    find.byKey(const Key('swipe_to_start_pill')),
-    const Offset(340, 0),
-    const Duration(milliseconds: 500),
-  );
+  await _startRun();
   await _wait(12);
   _write('CHECK sound engine: ${SoLoud.instance.isInitialized}');
   await _show('run');
@@ -114,21 +143,43 @@ Future<void> _drive() async {
       if (!back.isCompleted) back.complete();
     },
   );
-  await back.future.timeout(const Duration(seconds: 120));
+  await back.future.timeout(const Duration(minutes: 5));
   listener.dispose();
+  await _wait(1);
+  if (_key('slept_note').evaluate().isEmpty) {
+    throw StateError('The runner was not told about the sleep.');
+  }
+  await _show('slept');
   await _wait(3);
 
-  final hold = await app.startGesture(
-    app.getCenter(find.byKey(const Key('hold_to_end_run_button'))),
+  final hold = await _app.startGesture(
+    _app.getCenter(_key('hold_to_end_run_button')),
   );
   await _wait(3);
   await hold.up();
   await _wait(4);
   await _show('summary');
+  await _saveReport((s) => s.savedToPhotosMessage);
+}
 
-  await app.tap(find.byKey(const Key('export_ig_story_button')));
-  await _wait(3);
-  await _show('share');
+/// Second start: a run that is cut off, with a dark phone and large text.
+Future<void> _cutOffRun() async {
+  await _startRun();
+  await _wait(25);
+  await _show('killme');
+  await _wait(60);
+}
+
+/// Third start, after an update: the run that was cut off can be saved.
+Future<void> _recoverRun() async {
+  final saved = await FileRecordingStore().list();
+  _write('CHECK runs kept after the update: ${saved.length}');
+  if (saved.length != 1) throw StateError('Saved runs are missing.');
+  await _wait(6);
+  await _show('recovery');
+  await _tap('recovery_review_button');
+  await _show('recovered');
+  await _saveReport((s) => s.photosAccessDeniedMessage);
 }
 
 Future<void> main() async {
@@ -140,6 +191,9 @@ Future<void> main() async {
     _write('ERROR ${details.exceptionAsString()}');
     onError?.call(details);
   };
+  final starts = _log.existsSync()
+      ? RegExp(' START ').allMatches(_log.readAsStringSync()).length
+      : 0;
   _write('START ${Platform.operatingSystemVersion}');
 
   await StradioPreferencesService.init();
@@ -154,10 +208,9 @@ Future<void> main() async {
     ),
   );
   try {
-    await _drive();
-    _write('DONE');
+    await [_wholeRun, _cutOffRun, _recoverRun][starts]();
+    _write('DONE ${starts + 1}');
   } on Object catch (error) {
     _write('ERROR $error');
-    _write('DONE');
   }
 }
