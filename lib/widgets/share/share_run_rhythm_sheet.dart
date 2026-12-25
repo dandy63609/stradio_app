@@ -50,6 +50,7 @@ class ShareRunRhythmSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       // Light veil in place of the preview's live blur, which is slow on phones.
       barrierColor: StradioColors.warmIvory.withValues(alpha: 0.74),
@@ -178,9 +179,12 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
         _statusIsError = false;
       });
     } on Object catch (error) {
+      debugPrint('Share failed: $error');
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Share failed: $error';
+        _statusMessage = StradioStrings.of(
+          widget.language,
+        ).shareFailedMessage;
         _statusIsError = true;
       });
     } finally {

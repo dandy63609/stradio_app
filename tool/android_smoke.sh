@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Usage: tool/android_smoke.sh <app.apk> <other app.apk>
+# Runs tool/android_smoke.dart on the started emulator and takes pictures. Puts
+# the app through what happens on a real run: locked screen, battery saving,
+# a call, another music app, earphones, the notification buttons, the phone
+# putting it to sleep, swiping it away and an update.
+set -euo pipefail
+
+APK="$1"
+OTHER="$2"
+APP=com.stradio.app
+SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+SMOKE="smoke/android-$SDK"
+mkdir -p "$SMOKE"
+
+adb root >/dev/null
+sleep 3
+adb wait-for-device
+adb install -r -g "$APK" >/dev/null
+adb install -r "$OTHER" >/dev/null
+adb logcat -c || true
+adb shell settings put global window_animation_scale 0
+adb shell svc power stayon false
+adb shell settings put system screen_off_timeout 1800000
+
+python3 tool/android_footsteps.py > "$SMOKE/footsteps.log" 2>&1 &
+FEET=$!
+
+LOG=/data/data/$APP/app_flutter/smoke.log
+read_log() { adb shell "cat $LOG 2>/dev/null" | tr -d '\r'; }
+picture() { adb exec-out screencap -p > "$SMOKE/$1.png" || true; }
+start() { adb shell am start -n "$APP/.MainActivity" >/dev/null; }
+last_run() { read_log | grep ' RUN ' | tail -1; }
+steps() { last_run | sed -E 's/.* ([0-9]+) steps.*/\1/'; }
+seconds() { last_run | sed -E 's/.* RUN ([0-9]+) s.*/\1/'; }
+fail() { echo "FAILED: $1"; picture failed; exit 1; }
+finish() {
+  kill "$FEET" 2>/dev/null || true
+  read_log > "$SMOKE/smoke.log" || true
+  adb logcat -d > "$SMOKE/logcat.txt" || true
+  cat "$SMOKE/smoke.log"
+  grep -E "FATAL EXCEPTION|ANR in|ForegroundService.*(Exception|Error)" -A8 "$SMOKE/logcat.txt" | head -60 || true
+}
+trap finish EXIT
+
+wait_for() {
+  for _ in $(seq 1 100); do
+    local log; log="$(read_log)"
+    if grep -q "$1" <<<"$log"; then return 0; fi
+    if grep -q ' ERROR ' <<<"$log"; then fail "The app reported an error."; fi
+    sleep 2
+  done
+  fail "Nothing happened: $1"
+}
+# The state must appear in the newest lines within 20 seconds.
+expect_state() {
+  for _ in $(seq 1 20); do
+    if last_run | grep -q "$1"; then echo "OK: $2"; return 0; fi
+    sleep 1
+  done
+  fail "$2"
+}
+# Steps must go on. 160 steps per minute, so 40 seconds are about 107.
+expect_steps() {
+  local before after
+  before="$(steps)"; sleep "$2"; after="$(steps)"
+  echo "$1: $before -> $after steps in $2 s"
+  (( after - before >= $2 )) || fail "$1: steps were lost."
+}
+press() {
+  adb shell cmd statusbar expand-notifications; sleep 3
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  local spot
+  spot="$(adb shell cat /sdcard/ui.xml | python3 -c "
+import re, sys
+xml = sys.stdin.read()
+for node in re.findall(r'<node [^>]*>', xml):
+    if re.search(r'text=\"$1\"', node, re.I):
+        a = [int(n) for n in re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node).groups()]
+        print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
+")"
+  [ -n "$spot" ] || fail "No \"$1\" button in the notification."
+  adb shell input tap $spot; sleep 1
+  adb shell cmd statusbar collapse
+}
+
+echo "== Whole run on Android API $SDK"
+start
+wait_for 'SHOW home'; sleep 1; picture home
+wait_for 'SHOW run'; sleep 1; picture run
+wait_for 'SHOW situations'
+
+press Pause; expect_state 'paused' "Pause in the notification"
+press Resume; expect_state 'running' "Resume in the notification"
+adb shell cmd statusbar expand-notifications; sleep 2; picture notification
+adb shell cmd statusbar collapse
+
+adb shell dumpsys battery unplug
+adb shell input keyevent KEYCODE_SLEEP; sleep 3
+expect_steps "Screen off" 30
+adb shell dumpsys deviceidle force-idle || true
+expect_steps "Battery saving (Doze)" 40
+adb shell dumpsys deviceidle unforce || true
+adb shell dumpsys battery reset
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
+
+adb emu gsm call 5551234; sleep 4
+adb emu gsm accept 5551234; expect_state 'music off' "A call pauses the music"
+expect_steps "During a call" 20
+adb emu gsm cancel 5551234; expect_state 'music on' "The music returns after the call"
+
+adb shell am start -n com.stradio.otherapp/.OtherApp >/dev/null
+expect_state 'music off' "Another music app takes the sound"
+expect_steps "Next to another music app" 40
+adb shell am force-stop com.stradio.otherapp
+
+PID="$(adb shell pidof $APP | tr -d '\r')"
+BEFORE="$(seconds)"
+adb shell kill -STOP "$PID"; sleep 25; adb shell kill -CONT "$PID"; sleep 6
+AFTER="$(seconds)"
+echo "Run time around 25 seconds of sleep: $BEFORE s -> $AFTER s"
+(( AFTER - BEFORE <= 12 )) || fail "Sleep was counted as running."
+expect_steps "After the sleep" 20
+
+adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY >/dev/null 2>&1 || true
+
+start
+adb shell touch /data/data/$APP/app_flutter/finish
+wait_for 'SHOW slept'; sleep 1; picture slept
+wait_for 'SHOW summary'; sleep 1; picture summary
+wait_for 'SHOW save'; sleep 1; picture save
+wait_for ' DONE 1'
+adb shell content query --uri content://media/external/images/media --projection _display_name | grep -i stradio \
+  || fail "The report is not in the gallery."
+adb shell dumpsys activity services $APP | grep -q ForegroundService && fail "The notification stayed after the run."
+
+echo "== Swiped away in the middle of a run, dark and with large text"
+adb shell am force-stop $APP
+adb shell settings put system font_scale 2.0
+adb shell cmd uimode night yes >/dev/null || true
+start
+wait_for 'SHOW swipeaway'; sleep 1; picture large_text
+TASK="$(adb shell dumpsys activity activities | tr -d '\r' | grep -oE 'ActivityRecord\{[^}]*com\.stradio\.app[^}]* t[0-9]+' | head -1 | grep -oE '[0-9]+$')"
+adb shell am stack remove "$TASK" || adb shell am task remove "$TASK" || true
+sleep 15
+if adb shell dumpsys activity services $APP | grep -q ForegroundService; then
+  adb shell cmd statusbar expand-notifications; sleep 2
+  fail "The notification stays after the app was swiped away."
+fi
+adb shell dumpsys power | grep -q 'ForegroundService:WakeLock' && fail "The phone is kept awake."
+echo "OK: Swiping the app away leaves nothing behind"
+
+echo "== Update"
+adb shell am force-stop $APP
+adb install -r "$APK" >/dev/null
+start
+wait_for 'SHOW recovery'; sleep 1; picture recovery
+wait_for 'SHOW recovered'; sleep 1; picture recovered
+wait_for 'SHOW battery_tip'; sleep 1; picture battery_tip
+wait_for 'SHOW settings'; sleep 1; picture settings
+adb shell dumpsys activity activities | grep -iE 'resumed' | grep -qi settings || fail "The phone settings did not open."
+wait_for ' DONE 3'
+read_log | grep ' ERROR ' && exit 1
+echo "All situations passed on Android API $SDK."

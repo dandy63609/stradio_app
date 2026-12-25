@@ -13,6 +13,7 @@ import '../../models/sound_pack.dart';
 import '../../services/audio_engine_service.dart';
 import '../../services/foreground_notification_service.dart';
 import '../../services/posthog_service.dart';
+import '../../services/phone_settings.dart';
 import '../../services/preferences_service.dart';
 import '../../services/recording_repository.dart';
 import '../../services/recording_service.dart';
@@ -122,6 +123,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   Timer? _holdHintTimer;
   double _activeDurationSeconds = 0.0;
   int _readingsSinceTick = 0;
+  int _gapSeconds = 0;
+  int _gapReadings = 0;
   int _sleptSeconds = 0;
 
   AlgorithmVariant get _primaryVariant => AlgorithmVariant.a1MidpointRaw;
@@ -198,7 +201,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   void _tellAboutSleep() {
     final state = WidgetsBinding.instance.lifecycleState;
     if (_sleptSeconds == 0 || state != AppLifecycleState.resumed) return;
-    final note = StradioStrings.of(widget.language).sleptNote(_sleptSeconds);
+    final s = StradioStrings.of(widget.language);
+    final note = s.sleptNote(_sleptSeconds);
     _sleptSeconds = 0;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -208,6 +212,12 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         behavior: SnackBarBehavior.floating,
         // Keeps the buttons below free.
         margin: const EdgeInsets.fromLTRB(20, 0, 20, 160),
+        action: defaultTargetPlatform == TargetPlatform.android
+            ? SnackBarAction(
+                label: s.openSettingsAction,
+                onPressed: PhoneSettings.open,
+              )
+            : null,
       ),
     );
   }
@@ -315,7 +325,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       if (!available) {
         setState(() {
           _streamState = _RunStreamState.sensorError;
-          _sensorErrorText = 'Motion sensor unavailable. Check permissions or use simulated steps.';
+          _sensorErrorText = StradioStrings.of(
+            widget.language,
+          ).sensorUnavailableMessage;
         });
         _syncRibbonAnimation();
         return;
@@ -334,7 +346,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
           if (!mounted) return;
           setState(() {
             _streamState = _RunStreamState.sensorError;
-            _sensorErrorText = 'Accelerometer error: $err';
+            debugPrint('Motion sensor failed: $err');
+            _sensorErrorText = StradioStrings.of(
+              widget.language,
+            ).sensorUnavailableMessage;
           });
           _syncRibbonAnimation();
         },
@@ -350,7 +365,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       if (!mounted) return;
       setState(() {
         _streamState = _RunStreamState.sensorError;
-        _sensorErrorText = 'Could not start motion sensor: $error';
+        debugPrint('Motion sensor did not start: $error');
+        _sensorErrorText = StradioStrings.of(
+          widget.language,
+        ).sensorUnavailableMessage;
       });
       _syncRibbonAnimation();
     }
@@ -361,13 +379,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       final readings = _readingsSinceTick;
       _readingsSinceTick = 0;
       if (!mounted || _streamState != _RunStreamState.running) return;
-      if (defaultTargetPlatform == TargetPlatform.iOS &&
-          RunClock.wasAsleep(
-            secondsPassed: secondsPassed,
-            readings: readings,
-          )) {
-        _sleptSeconds += secondsPassed;
-        _tellAboutSleep();
+      _settleGap(readings);
+      if (secondsPassed > 5) {
+        _gapSeconds = secondsPassed;
+        _gapReadings = readings;
         return;
       }
       final before = _activeDurationSeconds ~/ 10;
@@ -378,6 +393,23 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         unawaited(_flushActiveSessionCache());
       }
     });
+  }
+
+  /// Decides about a long gap one second later, because Android can hand over
+  /// the readings of a busy moment after the clock has moved on.
+  void _settleGap([int lateReadings = 0]) {
+    final seconds = _gapSeconds;
+    if (seconds == 0) return;
+    _gapSeconds = 0;
+    if (RunClock.wasAsleep(
+      secondsPassed: seconds,
+      readings: _gapReadings + lateReadings,
+    )) {
+      _sleptSeconds += seconds;
+      _tellAboutSleep();
+    } else {
+      _activeDurationSeconds += seconds;
+    }
   }
 
   double _currentLiveCadenceSpm() {
@@ -631,6 +663,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
   Future<void> _pauseRunning() async {
     _runClock.stop();
+    _settleGap();
     unawaited(_flushActiveSessionCache());
     setState(() => _streamState = _RunStreamState.paused);
     _syncRibbonAnimation();
@@ -721,6 +754,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   void _stopEverything() {
     _isFinishing = true;
     _runClock.stop();
+    _settleGap();
     _ribbonController.stop();
     _continuousWaveController.stop();
     unawaited(_recordingService.stop());
@@ -907,6 +941,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: double.infinity),
       builder: (sheetContext) {
         final bottomPadding = MediaQuery.paddingOf(sheetContext).bottom;

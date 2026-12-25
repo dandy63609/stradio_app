@@ -279,6 +279,30 @@ class StradioStringsEn extends StradioStrings {
       'That time and its steps are not counted.';
 
   @override
+  String get sensorUnavailableMessage =>
+      'The motion sensor does not respond. Check that sensors are switched on in your phone, then try again.';
+
+  @override
+  String get saveFailedMessage =>
+      'Not saved. Check that your phone has free space, then try again.';
+
+  @override
+  String get shareFailedMessage => 'Sharing did not work. Please try again.';
+
+  @override
+  String get batteryTipTitle => 'Was your run cut off?';
+
+  @override
+  String get batteryTipBody =>
+      'Your phone may close Stradio to save battery. Open the settings, tap Battery and choose "Unrestricted" or "No restrictions".';
+
+  @override
+  String get openSettingsAction => 'Open settings';
+
+  @override
+  String get notNowAction => 'Not now';
+
+  @override
   String get storyReadyMessage => '9:16 Story PNG ready to share.';
 
   @override

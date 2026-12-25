@@ -8,6 +8,7 @@ import '../../evaluation/run_metrics_calculator.dart';
 import '../../l10n/stradio_strings.dart';
 import '../../models/experiment_models.dart';
 import '../../models/sound_pack.dart';
+import '../../services/phone_settings.dart';
 import '../../services/posthog_service.dart';
 import '../../services/recording_repository.dart';
 import '../../theme/stradio_theme.dart';
@@ -52,6 +53,7 @@ Future<void> offerRunRecovery(
   final review = await _askToRecover(context, snapshot, language);
   if (review != true) {
     await store.clearActiveSessionCache();
+    if (context.mounted) await _offerBackgroundUse(context, language);
     return;
   }
 
@@ -107,6 +109,38 @@ Future<void> offerRunRecovery(
       ),
     ),
   );
+  if (context.mounted) await _offerBackgroundUse(context, language);
+}
+
+/// After a run was cut off: explains how to keep Android's battery saving away
+/// from the next one. Does nothing when Stradio is already allowed to run.
+Future<void> _offerBackgroundUse(
+  BuildContext context,
+  AppLanguage language,
+) async {
+  if (!await PhoneSettings.limitsBackgroundUse() || !context.mounted) return;
+  final s = StradioStrings.of(language);
+  final open = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: StradioColors.surfaceCard,
+      title: Text(s.batteryTipTitle, style: StradioTypography.headingSmall()),
+      content: Text(s.batteryTipBody, style: StradioTypography.body()),
+      actions: [
+        TextButton(
+          key: const Key('battery_tip_later_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(s.notNowAction),
+        ),
+        FilledButton(
+          key: const Key('battery_tip_settings_button'),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(s.openSettingsAction),
+        ),
+      ],
+    ),
+  );
+  if (open == true) await PhoneSettings.open();
 }
 
 Future<bool?> _askToRecover(

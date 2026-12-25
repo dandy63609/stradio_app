@@ -278,6 +278,30 @@ class StradioStringsId extends StradioStrings {
       'Waktu dan langkahnya tidak dihitung.';
 
   @override
+  String get sensorUnavailableMessage =>
+      'Sensor gerak tidak merespons. Pastikan sensor HP aktif, lalu coba lagi.';
+
+  @override
+  String get saveFailedMessage =>
+      'Belum tersimpan. Pastikan memori HP masih cukup, lalu coba lagi.';
+
+  @override
+  String get shareFailedMessage => 'Gagal membagikan. Coba lagi.';
+
+  @override
+  String get batteryTipTitle => 'Larimu terputus?';
+
+  @override
+  String get batteryTipBody =>
+      'HP bisa menutup Stradio untuk menghemat baterai. Buka pengaturan, ketuk Baterai, lalu pilih "Tidak dibatasi" atau "Tanpa pembatasan".';
+
+  @override
+  String get openSettingsAction => 'Buka pengaturan';
+
+  @override
+  String get notNowAction => 'Nanti saja';
+
+  @override
   String get storyReadyMessage => 'PNG Story 9:16 siap dibagikan.';
 
   @override

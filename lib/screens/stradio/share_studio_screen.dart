@@ -113,9 +113,11 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     final s = StradioStrings.of(widget.language);
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Container(
             key: const Key('photo_source_chooser_sheet'),
@@ -250,6 +252,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) => SafeArea(
           child: Padding(
@@ -463,9 +466,10 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
         _statusIsError = false;
       });
     } on Object catch (error) {
+      debugPrint('Save failed: $error');
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Save failed: $error';
+        _statusMessage = s.saveFailedMessage;
         _statusIsError = true;
       });
     } finally {
@@ -513,9 +517,12 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
         _statusIsError = false;
       });
     } on Object catch (error) {
+      debugPrint('Share failed: $error');
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Share failed: $error';
+        _statusMessage = StradioStrings.of(
+          widget.language,
+        ).shareFailedMessage;
         _statusIsError = true;
       });
     } finally {

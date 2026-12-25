@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.stradio.otherapp">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+    <application android:label="OtherApp">
+        <activity android:name=".OtherApp" android:exported="true"/>
+    </application>
+</manifest>

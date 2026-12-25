@@ -136,6 +136,13 @@ abstract class StradioStrings {
   String get cameraAccessDeniedMessage;
   String get photoLoadFailedMessage;
   String sleptNote(int seconds);
+  String get sensorUnavailableMessage;
+  String get saveFailedMessage;
+  String get shareFailedMessage;
+  String get batteryTipTitle;
+  String get batteryTipBody;
+  String get openSettingsAction;
+  String get notNowAction;
   String get storyReadyMessage;
   String get stickerReadyMessage;
   String get noCadenceSamplesYet;

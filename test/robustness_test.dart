@@ -649,6 +649,69 @@ void main() {
     }
   });
 
+  group('Android battery saving', () {
+    const channel = MethodChannel('stradio/phone_settings');
+    final calls = <String>[];
+
+    Future<void> openWithUnfinishedRun(
+      WidgetTester tester, {
+      required bool isLimited,
+    }) async {
+      calls.clear();
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          return call.method == 'limitsBackgroundUse' ? isLimited : null;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final store = _MemoryStore()..cache = _unfinishedRun();
+      await tester.pumpWidget(
+        StradioApp(
+          store: store,
+          recordingService: _sensor(),
+          postHogService: _telemetry(),
+          foregroundNotificationService: NoopForegroundNotificationService(),
+          audioEngine: StradioAudioEngine.noop(),
+          showFirstLaunchModal: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recovery_discard_button')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'A cut-off run explains the battery setting',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        await openWithUnfinishedRun(tester, isLimited: true);
+        await tester.tap(find.byKey(const Key('battery_tip_settings_button')));
+        await tester.pumpAndSettle();
+        expect(calls, ['limitsBackgroundUse', 'open']);
+        expect(find.byType(AlertDialog), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'No tip when Stradio may already run freely',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        await openWithUnfinishedRun(tester, isLimited: false);
+        expect(find.byType(AlertDialog), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'No tip on iPhone',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
+        await openWithUnfinishedRun(tester, isLimited: true);
+        expect(calls, isEmpty);
+        expect(find.byType(AlertDialog), findsNothing);
+      },
+    );
+  });
+
   group('iPhone', () {
     const channel = MethodChannel('stradio/workout_controls');
     final messenger =
@@ -809,6 +872,13 @@ void main() {
 
     // Width, height, and the parts hidden by the camera and the home bar.
     for (final (name, size, top, bottom) in const [
+      ('small Android', Size(320, 568), 24.0, 48.0),
+      ('Android with buttons', Size(360, 740), 32.0, 48.0),
+      ('Android with gestures', Size(412, 915), 36.0, 24.0),
+      ('open folding Android', Size(673, 841), 36.0, 24.0),
+      ('Android tablet on its side', Size(1280, 800), 24.0, 24.0),
+      ('Android in split screen', Size(360, 460), 24.0, 48.0),
+      ('Android with large text', Size(360, 740), 32.0, 48.0),
       ('SE', Size(375, 667), 20.0, 0.0),
       ('13 mini', Size(375, 812), 50.0, 34.0),
       ('17', Size(402, 874), 62.0, 34.0),
@@ -818,8 +888,12 @@ void main() {
       ('13 mini with large text', Size(375, 812), 50.0, 34.0),
     ]) {
       testWidgets(
-        'Every screen works on iPhone $name',
-        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+        'Every screen works on $name',
+        variant: TargetPlatformVariant.only(
+          name.contains('Android')
+              ? TargetPlatform.android
+              : TargetPlatform.iOS,
+        ),
         (tester) async {
           addTearDown(tester.view.reset);
           tester.view

@@ -1,0 +1,79 @@
+name: Android Test Drive
+
+on:
+  push:
+    branches: [main, "feat/android*"]
+    paths-ignore: ["docs/**", "**.md", "ios/**"]
+  pull_request:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md", "ios/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-drive:
+    name: Test Drive on Android ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: 8, api: 26, target: default }
+          - { version: 11, api: 30, target: google_apis }
+          - { version: 16, api: 36, target: google_apis }
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Test Drive
+        run: |
+          flutter build apk --debug --target-platform android-x64 -t tool/android_smoke.dart
+          bash tool/android_other_app/build.sh "$PWD/other.apk"
+
+      - name: Let the Emulator Use the Processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test Drive
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: false
+          script: bash tool/android_smoke.sh build/app/outputs/flutter-apk/app-debug.apk other.apk
+
+      - name: Keep Pictures and Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ matrix.version }}-test-drive
+          path: smoke/

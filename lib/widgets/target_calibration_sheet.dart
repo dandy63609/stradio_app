@@ -44,6 +44,7 @@ class TargetCalibrationSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       barrierColor: StradioColors.midnight.withValues(alpha: 0.30),
       constraints: const BoxConstraints(maxWidth: double.infinity),
