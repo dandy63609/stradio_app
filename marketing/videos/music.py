@@ -159,5 +159,5 @@ def main(sp,out):
     pk=abs(y).max();import wave
     with wave.open(out,'wb')as w:w.setnchannels(2);w.setsampwidth(2);w.setframerate(SR);w.writeframes((y/pk*.84*32767).astype('<i2').tobytes())
     if half:
-        subprocess.run(['ffmpeg','-v','error','-y','-i',out,'-af','rubberband=tempo=0.5:transients=crisp','-ar',str(SR),out+'.s.wav'],check=True);os.replace(out+'.s.wav',out)
+        subprocess.run(['ffmpeg','-v','error','-y','-i',out,'-af','aformat=sample_fmts=flt,volume=-9dB,rubberband=tempo=0.5:transients=smooth,volume=9dB,alimiter=limit=0.7:attack=4:release=60:level=false','-ar',str(SR),out+'.s.wav'],check=True);os.replace(out+'.s.wav',out)
 if __name__=='__main__':main(json.load(open(sys.argv[1])),sys.argv[2])
