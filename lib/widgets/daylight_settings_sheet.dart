@@ -5,6 +5,7 @@ import '../l10n/stradio_strings.dart';
 import '../models/experiment_models.dart';
 import '../theme/stradio_theme.dart';
 import 'glass_surface.dart';
+import 'motion/glass_lens.dart';
 
 /// Compact Daylight Settings Sheet reachable from Surface 1 top-right icon.
 ///
@@ -213,9 +214,12 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Switch(
+                    GlassSwitch(
                       key: const Key('settings_analytics_optin_switch'),
                       value: _profile.analyticsEnabled,
+                      label: s.analyticsOptInTitle,
+                      onWord: s.switchOnWord,
+                      offWord: s.switchOffWord,
                       onChanged: (enabled) => _commitProfile(
                         _profile.copyWith(analyticsEnabled: enabled),
                       ),
@@ -234,19 +238,34 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                       style: StradioTypography.pillBadge(),
                     ),
                   ),
-                  SegmentedButton<AppLanguage>(
+                  Container(
                     key: const Key('settings_language_segmented'),
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: AppLanguage.en, label: Text('EN')),
-                      ButtonSegment(value: AppLanguage.id, label: Text('ID')),
-                    ],
-                    selected: {_profile.language},
-                    onSelectionChanged: (selection) {
-                      _commitProfile(
-                        _profile.copyWith(language: selection.first),
-                      );
-                    },
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: StradioColors.surfaceRecessed,
+                      borderRadius: BorderRadius.circular(StradioRadii.full),
+                      border: Border.all(color: StradioColors.borderSubtle),
+                    ),
+                    child: GlassLensRow(
+                      dark: false,
+                      selected: _profile.language == AppLanguage.en ? 0 : 1,
+                      children: [
+                        for (final language in const [
+                          AppLanguage.en,
+                          AppLanguage.id,
+                        ])
+                          GlassLensChoice(
+                            label: language == AppLanguage.en ? 'EN' : 'ID',
+                            selected: _profile.language == language,
+                            height: 40,
+                            padding: 20,
+                            idleColor: StradioColors.textPrimary,
+                            onTap: () => _commitProfile(
+                              _profile.copyWith(language: language),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),

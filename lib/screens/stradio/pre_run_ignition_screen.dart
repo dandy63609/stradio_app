@@ -19,6 +19,9 @@ import '../../widgets/daylight_settings_sheet.dart';
 import '../../widgets/earphones_recommendation_modal.dart';
 import '../../widgets/glass_action_track.dart';
 import '../../widgets/glass_surface.dart';
+import '../../widgets/motion/motion.dart';
+import '../../widgets/motion/reveal_route.dart';
+import '../../widgets/motion/rolling_number.dart';
 import '../../widgets/target_calibration_sheet.dart';
 import '../../widgets/stradio_loading.dart';
 import 'active_run_screen.dart';
@@ -65,6 +68,9 @@ class PreRunIgnitionScreen extends StatefulWidget {
 
 class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     with TickerProviderStateMixin {
+  /// Time a sheet needs to leave, so new values roll in when they can be seen.
+  static const Duration _sheetGone = Duration(milliseconds: 180);
+
   static const String _runnerBackdropAsset =
       'assets/images/runner_bw_artsy_icm.jpg';
 
@@ -79,6 +85,8 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
   bool _isPackDeckExpanded = false;
   bool _launching = false;
   late bool _introVisible = widget.showIntro;
+  bool _inviteToStart = false;
+  double _lastPreviewProgress = 0;
   final Completer<void> _heroReady = Completer<void>();
 
   @override
@@ -147,6 +155,8 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
       userHeightCm: _profile.validHeightCm,
     );
     if (mounted) await _maybeShowEarphonesModal();
+    // Last, so that nothing covers the light on the button.
+    if (mounted) setState(() => _inviteToStart = true);
   }
 
   Future<void> _maybeShowEarphonesModal() async {
@@ -235,7 +245,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     );
   }
 
-  Future<void> _startRun() async {
+  Future<void> _startRun(Offset from) async {
     if (_launching) return;
     _launching = true;
     HapticFeedback.mediumImpact();
@@ -257,7 +267,8 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     }
 
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      RevealPageRoute<void>(
+        origin: from,
         builder: (_) => ActiveRunScreen(
           store: _store,
           recordingService: widget.recordingService,
@@ -275,6 +286,29 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
 
     _launching = false;
   }
+
+  Widget _buildPreviewProgress() => ValueListenableBuilder<double>(
+    valueListenable: _audioEngine.previewProgressNotifier,
+    builder: (_, progress, _) {
+      // Keeps its length while it fades out.
+      if (_audioEngine.isPreviewing) _lastPreviewProgress = progress;
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: ClipRRect(
+          key: const Key('pre_run_preview_progress_bar'),
+          borderRadius: BorderRadius.circular(StradioRadii.full),
+          child: LinearProgressIndicator(
+            value: _lastPreviewProgress.clamp(0.0, 1.0),
+            minHeight: 3,
+            backgroundColor: StradioColors.borderSubtle,
+            valueColor: const AlwaysStoppedAnimation<Color>(
+              StradioColors.sonicCoral,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 
   String _shortModeSubtitle(StradioSoundPack pack) =>
       switch (pack.backgroundMode) {
@@ -650,7 +684,9 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                           valueListenable: _audioEngine.isPreviewingNotifier,
                           builder: (_, previewing, _) => CustomPaint(
                             foregroundPainter: const SmokedGlassLight(),
-                            child: Container(
+                            child: AnimatedContainer(
+                              duration: StradioMotion.swap,
+                              curve: StradioMotion.out,
                               height: 32,
                               decoration: BoxDecoration(
                                 color: previewing
@@ -676,37 +712,41 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 8,
                                         ),
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Icon(
-                                              previewing
-                                                  ? Icons.stop_rounded
-                                                  : Icons.equalizer_rounded,
-                                              size: 13,
-                                              color: previewing
-                                                  ? StradioColors.textOnDark
-                                                  : StradioColors.sonicCoral,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Flexible(
-                                              child: Text(
+                                        child: SwapFade(
+                                          child: Row(
+                                            key: ValueKey(previewing),
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
                                                 previewing
-                                                    ? 'Stop'
-                                                    : (isId
-                                                          ? 'Dengar'
-                                                          : 'Audition'),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style:
-                                                    StradioTypography.microCap(
-                                                      color: StradioColors
-                                                          .textOnDark,
-                                                    ).copyWith(fontSize: 9.5),
+                                                    ? Icons.stop_rounded
+                                                    : Icons.equalizer_rounded,
+                                                size: 13,
+                                                color: previewing
+                                                    ? StradioColors.textOnDark
+                                                    : StradioColors.sonicCoral,
                                               ),
-                                            ),
-                                          ],
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: Text(
+                                                  previewing
+                                                      ? 'Stop'
+                                                      : (isId
+                                                            ? 'Dengar'
+                                                            : 'Audition'),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style:
+                                                      StradioTypography.microCap(
+                                                        color: StradioColors
+                                                            .textOnDark,
+                                                      ).copyWith(fontSize: 9.5),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -753,33 +793,18 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                         // 10s Audio Preview Progress Line Bar
                         ValueListenableBuilder<bool>(
                           valueListenable: _audioEngine.isPreviewingNotifier,
-                          builder: (_, previewing, _) {
-                            if (!previewing) return const SizedBox.shrink();
-                            return ValueListenableBuilder<double>(
-                              valueListenable:
-                                  _audioEngine.previewProgressNotifier,
-                              builder: (_, progress, _) => Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: ClipRRect(
-                                  key: const Key(
-                                    'pre_run_preview_progress_bar',
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    StradioRadii.full,
-                                  ),
-                                  child: LinearProgressIndicator(
-                                    value: progress.clamp(0.0, 1.0),
-                                    minHeight: 3,
-                                    backgroundColor: StradioColors.borderSubtle,
-                                    valueColor:
-                                        const AlwaysStoppedAnimation<Color>(
-                                          StradioColors.sonicCoral,
-                                        ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                          // Its room is always there, so the card stays put.
+                          builder: (_, previewing, _) => SizedBox(
+                            height: 9,
+                            child: AnimatedSwitcher(
+                              duration: StradioMotion.reduced(context)
+                                  ? Duration.zero
+                                  : StradioMotion.swap,
+                              child: !previewing
+                                  ? const SizedBox.shrink()
+                                  : _buildPreviewProgress(),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -828,8 +853,9 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                         StradioRadii.full,
                                       ),
                                     ),
-                                    child: Text(
+                                    child: RollingNumber(
                                       '${syncIntegrity.round()}% Lock',
+                                      delay: _sheetGone,
                                       style: StradioTypography.microCap(
                                         color: StradioColors.twilightPlum,
                                       ).copyWith(fontSize: 8.5),
@@ -846,8 +872,9 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                       CrossAxisAlignment.baseline,
                                   textBaseline: TextBaseline.alphabetic,
                                   children: [
-                                    Text(
+                                    RollingNumber(
                                       '$targetSpm',
+                                      delay: _sheetGone,
                                       style: StradioTypography.metricHero(
                                         fontSize: 38,
                                       ).copyWith(fontWeight: FontWeight.w700),
@@ -943,6 +970,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
             key: const Key('swipe_to_start_pill'),
             label: isId ? 'Geser untuk mulai' : 'Swipe to start',
             onConfirmed: _startRun,
+            invite: _inviteToStart,
           ),
         ],
       ),
@@ -1034,15 +1062,22 @@ class _BentoEqPreview extends StatelessWidget {
                     borderRadius: BorderRadius.circular(StradioRadii.full),
                   ),
                 ),
-                Container(
+                AnimatedContainer(
+                  // Follows the music at once, but settles softly.
+                  duration: active || StradioMotion.reduced(context)
+                      ? Duration.zero
+                      : StradioMotion.unfold,
+                  curve: StradioMotion.out,
                   width: 6,
                   height: active
                       ? (heights[i] *
-                                (0.65 +
+                                (1 -
                                     0.35 *
-                                        math.sin(
-                                          progress * math.pi * 16 + i * 0.9,
-                                        )))
+                                        math.min(1, progress * 50) *
+                                        (1 -
+                                            math.sin(
+                                              progress * math.pi * 16 + i * 0.9,
+                                            ))))
                             .clamp(6.0, 22.0)
                       : heights[i],
                   decoration: BoxDecoration(

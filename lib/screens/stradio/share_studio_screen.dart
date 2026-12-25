@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -14,6 +15,10 @@ import '../../evaluation/run_metrics_calculator.dart';
 import '../../l10n/stradio_strings.dart';
 import '../../models/sound_pack.dart';
 import '../../theme/stradio_theme.dart';
+import '../../widgets/motion/busy_label.dart';
+import '../../widgets/motion/edge_light.dart';
+import '../../widgets/motion/glass_lens.dart';
+import '../../widgets/motion/motion.dart';
 import '../../widgets/share/share_card_view.dart';
 import '../../widgets/share/share_export.dart';
 import '../../widgets/share/share_png.dart';
@@ -76,6 +81,9 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   double _scaleStartValue = 1.0;
 
   bool _busy = false;
+  bool _saving = false;
+  bool _saved = false;
+  Timer? _savedTimer;
 
   /// True for the one frame that is copied into the file. Everything on it is
   /// drawn anew at full quality, which is far too slow for more than one frame.
@@ -94,6 +102,12 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   void initState() {
     super.initState();
     _mode = widget.initialMode;
+  }
+
+  @override
+  void dispose() {
+    _savedTimer?.cancel();
+    super.dispose();
   }
 
   bool get _isTransparentExport {
@@ -448,6 +462,8 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _saving = true;
+      _saved = false;
       _statusMessage = null;
       _statusIsError = false;
     });
@@ -480,6 +496,11 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
             ? s.savedToGalleryMessage
             : s.savedToPhotosMessage;
         _statusIsError = false;
+        _saved = true;
+      });
+      _savedTimer?.cancel();
+      _savedTimer = Timer(const Duration(milliseconds: 1800), () {
+        if (mounted) setState(() => _saved = false);
       });
     } on Object catch (error) {
       debugPrint('Save failed: $error');
@@ -508,6 +529,8 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _saving = false;
+      _saved = false;
       _statusMessage = null;
       _statusIsError = false;
     });
@@ -536,9 +559,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       debugPrint('Share failed: $error');
       if (!mounted) return;
       setState(() {
-        _statusMessage = StradioStrings.of(
-          widget.language,
-        ).shareFailedMessage;
+        _statusMessage = StradioStrings.of(widget.language).shareFailedMessage;
         _statusIsError = true;
       });
     } finally {
@@ -604,32 +625,34 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                                 StradioRadii.full,
                               ),
                               padding: const EdgeInsets.all(4),
-                              child: Row(
+                              child: GlassLensRow(
+                                expand: true,
+                                selected: isPhotoGlass ? 1 : 0,
                                 children: [
-                                  Expanded(
-                                    child: _GlassModeTab(
-                                      key: const Key('share_mode_sticker_tab'),
-                                      label: s.transparentStickerTab,
-                                      selected: !isPhotoGlass,
-                                      onTap: () => setState(() {
-                                        _mode =
-                                            ShareExportMode.transparentSticker;
-                                        _statusMessage = null;
-                                      }),
-                                    ),
+                                  GlassLensChoice(
+                                    key: const Key('share_mode_sticker_tab'),
+                                    label: s.transparentStickerTab,
+                                    selected: !isPhotoGlass,
+                                    height: 36,
+                                    padding: 8,
+                                    onTap: () => setState(() {
+                                      _mode =
+                                          ShareExportMode.transparentSticker;
+                                      _statusMessage = null;
+                                    }),
                                   ),
-                                  Expanded(
-                                    child: _GlassModeTab(
-                                      key: const Key(
-                                        'share_mode_photo_glass_tab',
-                                      ),
-                                      label: s.photoGlassTab,
-                                      selected: isPhotoGlass,
-                                      onTap: () => setState(() {
-                                        _mode = ShareExportMode.photoGlass;
-                                        _statusMessage = null;
-                                      }),
+                                  GlassLensChoice(
+                                    key: const Key(
+                                      'share_mode_photo_glass_tab',
                                     ),
+                                    label: s.photoGlassTab,
+                                    selected: isPhotoGlass,
+                                    height: 36,
+                                    padding: 8,
+                                    onTap: () => setState(() {
+                                      _mode = ShareExportMode.photoGlass;
+                                      _statusMessage = null;
+                                    }),
                                   ),
                                 ],
                               ),
@@ -662,56 +685,48 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                             StradioRadii.full,
                           ),
                           padding: const EdgeInsets.all(4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (!isPhotoGlass)
-                                for (
-                                  var i = 0;
-                                  i < StickerTemplateId.values.length;
-                                  i++
-                                )
-                                  Flexible(
-                                    child: _GlassTemplatePill(
-                                      key: Key(
-                                        'share_template_${StickerTemplateId.values[i].name}',
-                                      ),
-                                      label: StickerTemplateId.values[i].label,
-                                      selected:
-                                          _stickerTemplate ==
-                                          StickerTemplateId.values[i],
-                                      onTap: () => setState(() {
-                                        _stickerTemplate =
-                                            StickerTemplateId.values[i];
-                                        _statusMessage = null;
-                                      }),
-                                    ),
-                                  )
-                              else
-                                for (
-                                  var i = 0;
-                                  i < PhotoGlassTemplateId.values.length;
-                                  i++
-                                )
-                                  Flexible(
-                                    child: _GlassTemplatePill(
-                                      key: Key(
-                                        'share_template_${PhotoGlassTemplateId.values[i].name}',
-                                      ),
-                                      label:
-                                          PhotoGlassTemplateId.values[i].label,
-                                      selected:
-                                          _photoTemplate ==
-                                          PhotoGlassTemplateId.values[i],
-                                      onTap: () => setState(() {
-                                        _photoTemplate =
-                                            PhotoGlassTemplateId.values[i];
-                                        _statusMessage = null;
-                                      }),
-                                    ),
+                          child: isPhotoGlass
+                              ? GlassLensRow(
+                                  key: const ValueKey(
+                                    ShareExportMode.photoGlass,
                                   ),
-                            ],
-                          ),
+                                  selected: _photoTemplate.index,
+                                  children: [
+                                    for (final id
+                                        in PhotoGlassTemplateId.values)
+                                      GlassLensChoice(
+                                        key: Key('share_template_${id.name}'),
+                                        label: id.label,
+                                        selected: _photoTemplate == id,
+                                        height: 32,
+                                        padding: 13,
+                                        onTap: () => setState(() {
+                                          _photoTemplate = id;
+                                          _statusMessage = null;
+                                        }),
+                                      ),
+                                  ],
+                                )
+                              : GlassLensRow(
+                                  key: const ValueKey(
+                                    ShareExportMode.transparentSticker,
+                                  ),
+                                  selected: _stickerTemplate.index,
+                                  children: [
+                                    for (final id in StickerTemplateId.values)
+                                      GlassLensChoice(
+                                        key: Key('share_template_${id.name}'),
+                                        label: id.label,
+                                        selected: _stickerTemplate == id,
+                                        height: 32,
+                                        padding: 13,
+                                        onTap: () => setState(() {
+                                          _stickerTemplate = id;
+                                          _statusMessage = null;
+                                        }),
+                                      ),
+                                  ],
+                                ),
                         ),
                       ),
                     ],
@@ -733,34 +748,43 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_statusMessage != null) ...[
-                        Center(
-                          child: _DarkGlassContainer(
-                            highContrast: highContrast,
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            child: Text(
-                              _statusMessage!,
-                              key: const Key('share_studio_status_text'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: StradioTypography.body(
-                                fontSize: 12,
-                                color: _statusIsError
-                                    ? StradioColors.sonicCoral
-                                    : StradioColors.textOnDark,
+                      UnfoldingSpace(
+                        alignment: Alignment.bottomCenter,
+                        child: _statusMessage == null
+                            ? null
+                            : Padding(
+                                key: ValueKey(_statusMessage),
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Center(
+                                  heightFactor: 1,
+                                  child: _DarkGlassContainer(
+                                    highContrast: highContrast,
+                                    borderRadius: BorderRadius.circular(
+                                      StradioRadii.full,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 6,
+                                    ),
+                                    child: Text(
+                                      _statusMessage!,
+                                      key: const Key(
+                                        'share_studio_status_text',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: StradioTypography.body(
+                                        fontSize: 12,
+                                        color: _statusIsError
+                                            ? StradioColors.sonicCoral
+                                            : StradioColors.textOnDark,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
+                      ),
                       Center(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -1093,36 +1117,39 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       required Key key,
       required VoidCallback onTap,
       required Decoration decoration,
-      required Widget icon,
+      required BusyPhase phase,
+      required IconData icon,
       required String label,
+      required String busyLabel,
       required FontWeight weight,
-    }) => DecoratedBox(
-      decoration: decoration,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: key,
-          borderRadius: BorderRadius.circular(StradioRadii.full),
-          onTap: _busy ? null : onTap,
-          child: SizedBox(
-            height: 48,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                icon,
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+    }) => PressScale(
+      enabled: !_busy,
+      child: EdgeLight(
+        running: phase == BusyPhase.busy,
+        child: DecoratedBox(
+          decoration: decoration,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: key,
+              borderRadius: BorderRadius.circular(StradioRadii.full),
+              onTap: _busy ? null : onTap,
+              child: SizedBox(
+                height: 48,
+                child: Center(
+                  child: BusyLabel(
+                    phase: phase,
+                    icon: icon,
+                    label: label,
+                    busyLabel: busyLabel,
+                    doneLabel: s.savedLabel,
                     style: StradioTypography.headingSmall(
                       fontSize: 13.5,
                       color: Colors.white,
                     ).copyWith(fontWeight: weight, letterSpacing: 0),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -1141,12 +1168,14 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
               borderRadius: BorderRadius.circular(StradioRadii.full),
               border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
-            icon: const Icon(
-              Icons.file_download_outlined,
-              size: 18,
-              color: Colors.white,
-            ),
+            phase: _busy && _saving
+                ? BusyPhase.busy
+                : _saved
+                ? BusyPhase.done
+                : BusyPhase.idle,
+            icon: Icons.file_download_outlined,
             label: s.savePhotoLabel,
+            busyLabel: s.savingLabel,
             weight: FontWeight.w600,
           ),
         ),
@@ -1178,17 +1207,10 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                 ),
               ],
             ),
-            icon: _busy
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.send_rounded, size: 16, color: Colors.white),
-            label: _busy ? s.renderingPng : s.addToStoryAction,
+            phase: _busy && !_saving ? BusyPhase.busy : BusyPhase.idle,
+            icon: Icons.send_rounded,
+            label: s.addToStoryAction,
+            busyLabel: s.preparingLabel,
             weight: FontWeight.w700,
           ),
         ),
@@ -1284,147 +1306,6 @@ class _DarkGlassCircleButton extends StatelessWidget {
             width: 40,
             height: 40,
             child: Icon(icon, size: 17, color: iconColor),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GlassModeTab extends StatelessWidget {
-  const _GlassModeTab({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? Colors.white.withValues(alpha: 0.18)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(StradioRadii.full),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(StradioRadii.full),
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: selected
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(StradioRadii.full),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.24),
-                  ),
-                )
-              : null,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (selected) ...[
-                Container(
-                  width: 5,
-                  height: 5,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: StradioColors.sonicCoral,
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: StradioTypography.pillBadge(
-                      color: selected
-                          ? StradioColors.textOnDark
-                          : Colors.white.withValues(alpha: 0.68),
-                    ).copyWith(fontSize: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GlassTemplatePill extends StatelessWidget {
-  const _GlassTemplatePill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? Colors.white.withValues(alpha: 0.18)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(StradioRadii.full),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(StradioRadii.full),
-        onTap: onTap,
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: selected
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(StradioRadii.full),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.26),
-                  ),
-                )
-              : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (selected) ...[
-                Container(
-                  width: 5,
-                  height: 5,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: StradioColors.sonicCoral,
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: StradioTypography.pillBadge(
-                      color: selected
-                          ? StradioColors.textOnDark
-                          : Colors.white.withValues(alpha: 0.68),
-                    ).copyWith(fontSize: 12),
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),

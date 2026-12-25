@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../motion/rolling_number.dart';
 import 'share_card_canvas.dart';
 import 'share_card_view.dart';
 
@@ -12,6 +13,9 @@ const Color cardPlum = Color(0xFF46509E);
 const Color cardInk = Color(0xFF191923);
 const Color cardMuted = Color(0xFF625D72);
 const Color _shade = Color(0xFF2B2348);
+
+/// What to draw of a chart that is only just appearing.
+enum ChartPart { all, still, moving }
 
 /// Detailed graphics of the Cadence Summary page. Everything is drawn as
 /// shapes, so it stays sharp at any size.
@@ -132,6 +136,7 @@ extension ShareCardGraphics on ShareCardCanvas {
 
   /// A number in Sora with its unit in Inter, placed as one group. [align] as
   /// in [text]. Shrinks when it would be wider than [maxWidth]. Returns its width.
+  /// While [rolled] is below 1, the digits are still rolling up from zero.
   double metric(
     String value,
     String unit,
@@ -145,6 +150,7 @@ extension ShareCardGraphics on ShareCardCanvas {
     int weight = 600,
     double align = 0,
     double? maxWidth,
+    double rolled = 1,
   }) {
     TextPainter line(
       String text,
@@ -190,7 +196,24 @@ extension ShareCardGraphics on ShareCardCanvas {
       ..save()
       ..translate(x, baseline);
     if (maxWidth != null && width > maxWidth) canvas.scale(maxWidth / width);
-    place(number, left);
+    if (rolled < 1) {
+      paintRollingDigits(
+        canvas,
+        Offset(
+          left,
+          -number.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+        ),
+        from: '',
+        to: value,
+        style: number.text!.style!,
+        progress: rolled,
+        gap: 0.12,
+        fullTurn: true,
+      );
+      number.dispose();
+    } else {
+      place(number, left);
+    }
     if (suffix != null) place(suffix, left + numberWidth + gap);
     canvas.restore();
     return math.min(width, maxWidth ?? width);
@@ -200,6 +223,10 @@ extension ShareCardGraphics on ShareCardCanvas {
 
   /// Cadence over the run. The tinted band is the lock zone and the number
   /// marks the fastest part.
+  ///
+  /// [part] allows to draw what stands still and what moves on their own.
+  /// While [drawn] is below 1, a light runs over the bars and they rise as it
+  /// passes.
   void cadenceChart(
     ShareCardData d, {
     required int count,
@@ -209,13 +236,15 @@ extension ShareCardGraphics on ShareCardCanvas {
     required double bottom,
     required double barWidth,
     required double labelSize,
+    ChartPart part = ChartPart.all,
+    double drawn = 1,
   }) {
     final chart = d.chart(count);
     final height = bottom - top;
     double yOf(double level) => bottom - height * (0.2 + 0.8 * level);
 
     final zone = chart.zone;
-    if (zone != null) {
+    if (zone != null && part != ChartPart.moving) {
       final band = Rect.fromLTRB(
         left - 4,
         yOf(zone.high),
@@ -239,6 +268,7 @@ extension ShareCardGraphics on ShareCardCanvas {
     }
 
     if (chart.bars.isEmpty) {
+      if (part == ChartPart.moving) return;
       // Empty slots for a run without steps.
       for (var i = 0; i < count; i++) {
         canvas.drawRRect(
@@ -249,10 +279,43 @@ extension ShareCardGraphics on ShareCardCanvas {
       return;
     }
 
+    if (part == ChartPart.still) return;
+
+    // The light needs the first 850 of 1100 ms, then it fades.
+    final last = ((drawn * 1100 - 850) / 250).clamp(0.0, 1.0);
+    ui.PathMetric? way;
+    ui.Tangent? light;
+    if (drawn < 1) {
+      final path = Path();
+      for (var i = 0; i < chart.bars.length; i++) {
+        final x = left + i * step + barWidth / 2;
+        final y = yOf(chart.bars[i].level) - 9;
+        if (i == 0) {
+          path.moveTo(x, y);
+          continue;
+        }
+        final before = yOf(chart.bars[i - 1].level) - 9;
+        path.cubicTo(x - step / 2, before, x - step / 2, y, x, y);
+      }
+      way = path.computeMetrics().firstOrNull;
+      light = way?.getTangentForOffset(
+        way.length *
+            Curves.easeInOutQuad.transform(
+              (drawn * 1100 / 850).clamp(0.0, 1.0),
+            ),
+      );
+    }
+
     for (var i = 0; i < chart.bars.length; i++) {
       final (:level, :rank) = chart.bars[i];
       final x = left + i * step;
-      final y = yOf(level);
+      final risen = light == null
+          ? 1.0
+          : Curves.easeOutQuart.transform(
+              ((light.position.dx - x + 6) / 60 + last * 2).clamp(0.0, 1.0),
+            );
+      final y = bottom - (bottom - yOf(level)) * risen;
+      if (bottom - y < 0.5) continue;
       final shape = _round(x, y, barWidth, bottom - y, barWidth / 2);
       canvas.drawRRect(
         shape,
@@ -264,7 +327,7 @@ extension ShareCardGraphics on ShareCardCanvas {
             const [0, 0.35, 1],
           ),
       );
-      if (barWidth >= 5) {
+      if (barWidth >= 5 && bottom - y > 8) {
         // Light along the left side makes the bar look round.
         canvas.drawRRect(
           _round(
@@ -286,8 +349,54 @@ extension ShareCardGraphics on ShareCardCanvas {
       size: labelSize,
       weight: 600,
       align: 0.5,
-      color: const Color(0xFFB53D28),
+      color: const Color(0xFFB53D28).withValues(alpha: drawn < 1 ? last : 1),
     );
+
+    if (way == null || light == null) return;
+    final fade = 1 - last;
+    canvas.drawPath(
+      way.extractPath(
+        0,
+        way.length *
+            Curves.easeInOutQuad.transform(
+              (drawn * 1100 / 850).clamp(0.0, 1.0),
+            ),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round
+        ..shader = ui.Gradient.linear(
+          Offset(left, 0),
+          Offset(right, 0),
+          [
+            for (final color in const [cardPlum, cardCoral, cardViolet])
+              color.withValues(alpha: fade),
+          ],
+          const [0, 0.5, 1],
+        ),
+    );
+    final spot = light.position;
+    canvas
+      ..drawCircle(
+        spot,
+        13,
+        Paint()
+          ..shader = ui.Gradient.radial(spot, 13, [
+            cardCoral.withValues(alpha: 0.7 * fade),
+            cardCoral.withValues(alpha: 0),
+          ]),
+      )
+      ..drawCircle(
+        spot,
+        4.5,
+        Paint()..color = Colors.white.withValues(alpha: fade),
+      )
+      ..drawCircle(
+        spot,
+        2.8,
+        Paint()..color = cardCoral.withValues(alpha: fade),
+      );
   }
 
   List<Color> _barColors(double rank) => rank >= 0.74
@@ -300,28 +409,34 @@ extension ShareCardGraphics on ShareCardCanvas {
 
   // --- Rings ---
 
-  /// Ring that fills clockwise from the top.
+  /// Ring that fills clockwise from the top. Without its [groove] only the
+  /// filled part is drawn.
   void progressRing(
     double cx,
     double cy, {
     required double radius,
     required double width,
     required double progress,
+    bool groove = true,
   }) {
     final center = Offset(cx, cy);
     const top = -math.pi / 2;
     final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
 
     final circle = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = width
-        ..color = _shade.withValues(alpha: 0.09),
-    );
-    for (final edge in [-0.5, 0.5]) {
+    if (groove) {
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..color = _shade.withValues(alpha: 0.09),
+      );
+    }
+    for (final edge in [
+      if (groove) ...[-0.5, 0.5],
+    ]) {
       canvas.drawCircle(
         center,
         radius + width * edge,

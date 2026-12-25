@@ -247,7 +247,19 @@ class StradioStringsEn extends StradioStrings {
   String get samplingPaletteHint => 'Sampling photo palette...';
 
   @override
-  String get renderingPng => 'Rendering PNG...';
+  String get preparingLabel => 'Preparing...';
+
+  @override
+  String get savingLabel => 'Saving...';
+
+  @override
+  String get savedLabel => 'Saved';
+
+  @override
+  String get switchOnWord => 'On';
+
+  @override
+  String get switchOffWord => 'Off';
 
   @override
   String get shareStoryAction => 'Share 9:16 Story';

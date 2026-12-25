@@ -19,7 +19,13 @@ const double _small = 13;
 const Rect summaryShareButton = Rect.fromLTWH(20, 664, 350, 52);
 const Rect summaryNewRunButton = Rect.fromLTWH(20, 732, 350, 56);
 
-final ShareCardScene cadenceSummaryScene = ShareCardScene(
+final ShareCardScene cadenceSummaryScene = _page(ChartPart.all);
+
+/// The page without the cadence, the bars and the filled ring, which
+/// [paintSummaryReveal] draws on top while they appear.
+final ShareCardScene cadenceSummaryStillScene = _page(ChartPart.still);
+
+ShareCardScene _page(ChartPart part) => ShareCardScene(
   width: 390,
   height: 822,
   bleed: 0,
@@ -29,14 +35,33 @@ final ShareCardScene cadenceSummaryScene = ShareCardScene(
         // Page background comes from the Scaffold.
         _paintRibbons(c);
         _paintHeader(c, d);
+        if (part == ChartPart.all) _paintCadence(c, d);
         _paintMetrics(c, d);
         _paintChart(c, d);
-        _paintSync(c, d);
+        _paintBars(c, d, part: part);
+        _paintSync(c, d, filled: part == ChartPart.all);
         _paintButtons(c, d);
       },
     ),
   ],
 );
+
+/// How long the page takes to appear.
+const Duration summaryRevealTime = Duration(milliseconds: 1100);
+
+/// The moving part of the page at [t], from 0 to 1. At 1 it looks the same as
+/// in [cadenceSummaryScene].
+void paintSummaryReveal(ShareCardCanvas c, ShareCardData d, double t) {
+  final ms = t * summaryRevealTime.inMilliseconds;
+  _paintCadence(c, d, rolled: (ms / 940).clamp(0.0, 1.0));
+  _paintBars(c, d, part: ChartPart.moving, drawn: t);
+  _paintRing(
+    c,
+    d,
+    groove: false,
+    filled: Curves.easeOutQuart.transform(((ms - 300) / 800).clamp(0.0, 1.0)),
+  );
+}
 
 void _paintRibbons(ShareCardCanvas c) {
   c.clip(0, 576, 390, 320, 0);
@@ -81,6 +106,17 @@ void _paintHeader(ShareCardCanvas c, ShareCardData d) {
     color: cardInk,
   );
   c.label(d.time, 366, 43, size: _small, align: 1, color: cardMuted);
+  c.label(
+    d.tr('Average cadence', 'Rata-rata kadensi'),
+    195,
+    170,
+    size: _small,
+    align: 0.5,
+    color: cardMuted,
+  );
+}
+
+void _paintCadence(ShareCardCanvas c, ShareCardData d, {double rolled = 1}) {
   c.metric(
     d.spm,
     'spm',
@@ -93,14 +129,7 @@ void _paintHeader(ShareCardCanvas c, ShareCardData d) {
     align: 0.5,
     color: cardInk,
     unitColor: cardMuted,
-  );
-  c.label(
-    d.tr('Average cadence', 'Rata-rata kadensi'),
-    195,
-    170,
-    size: _small,
-    align: 0.5,
-    color: cardMuted,
+    rolled: rolled,
   );
 }
 
@@ -162,16 +191,6 @@ void _paintChart(ShareCardCanvas c, ShareCardData d) {
       color: const Color(0xFFB53D28),
     );
   }
-  c.cadenceChart(
-    d,
-    count: 12,
-    left: 44,
-    right: 346,
-    top: 346,
-    bottom: 470,
-    barWidth: 10,
-    labelSize: _small,
-  );
   c.label(d.tr('Start', 'Mulai'), 40, 494, size: _small, color: cardMuted);
   c.label(
     d.tr('Finish', 'Selesai'),
@@ -183,9 +202,41 @@ void _paintChart(ShareCardCanvas c, ShareCardData d) {
   );
 }
 
-void _paintSync(ShareCardCanvas c, ShareCardData d) {
+void _paintBars(
+  ShareCardCanvas c,
+  ShareCardData d, {
+  required ChartPart part,
+  double drawn = 1,
+}) => c.cadenceChart(
+  d,
+  count: 12,
+  left: 44,
+  right: 346,
+  top: 346,
+  bottom: 470,
+  barWidth: 10,
+  labelSize: _small,
+  part: part,
+  drawn: drawn,
+);
+
+void _paintRing(
+  ShareCardCanvas c,
+  ShareCardData d, {
+  required double filled,
+  bool groove = true,
+}) => c.progressRing(
+  82,
+  588,
+  radius: 43,
+  width: 4,
+  progress: d.syncFraction * filled,
+  groove: groove,
+);
+
+void _paintSync(ShareCardCanvas c, ShareCardData d, {required bool filled}) {
   c.tile(20, 528, 350, 120, 24, dark: false);
-  c.progressRing(82, 588, radius: 43, width: 4, progress: d.syncFraction);
+  _paintRing(c, d, filled: filled ? 1 : 0);
   c.glassSphere(82, 588, 36);
   c.metric(
     d.sync,

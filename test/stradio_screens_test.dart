@@ -14,6 +14,7 @@ import 'package:stradio_app/services/posthog_service.dart';
 import 'package:stradio_app/services/preferences_service.dart';
 import 'package:stradio_app/services/recording_repository.dart';
 import 'package:stradio_app/services/recording_service.dart';
+import 'package:stradio_app/widgets/motion/glass_lens.dart';
 
 class InMemoryRecordingStore implements RecordingStore {
   final List<SavedRecording> saved = [];
@@ -350,7 +351,7 @@ void main() {
         final optInSwitch = find.byKey(
           const Key('settings_analytics_optin_switch'),
         );
-        expect(tester.widget<Switch>(optInSwitch).value, isTrue);
+        expect(tester.widget<GlassSwitch>(optInSwitch).value, isTrue);
         await tester.tap(optInSwitch);
         await tester.pumpAndSettle();
         expect(postHog.enabled, isFalse);

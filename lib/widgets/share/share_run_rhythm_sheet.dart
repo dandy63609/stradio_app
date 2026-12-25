@@ -12,6 +12,9 @@ import '../../l10n/stradio_strings.dart';
 import '../../models/sound_pack.dart';
 import '../../screens/stradio/share_studio_screen.dart';
 import '../../theme/stradio_theme.dart';
+import '../motion/busy_label.dart';
+import '../motion/edge_light.dart';
+import '../motion/motion.dart';
 import 'rhythm_card_scenes.dart';
 import 'share_card_view.dart';
 import 'share_export.dart';
@@ -182,9 +185,7 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
       debugPrint('Share failed: $error');
       if (!mounted) return;
       setState(() {
-        _statusMessage = StradioStrings.of(
-          widget.language,
-        ).shareFailedMessage;
+        _statusMessage = StradioStrings.of(widget.language).shareFailedMessage;
         _statusIsError = true;
       });
     } finally {
@@ -357,9 +358,7 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final cardWidth =
-                        rhythmCardWidth *
-                        carouselHeight /
-                        rhythmCardHeight;
+                        rhythmCardWidth * carouselHeight / rhythmCardHeight;
                     return PageView.builder(
                       controller: _controllerFor(
                         cardWidth + _cardGap,
@@ -421,59 +420,63 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
               ),
               const SizedBox(height: 28),
 
-              if (_statusMessage != null) ...[
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _statusIsError
-                        ? StradioColors.glowCoralSoft
-                        : StradioColors.surfaceCard,
-                    borderRadius: BorderRadius.circular(StradioRadii.lg),
-                    border: Border.all(
-                      color: _statusIsError
-                          ? StradioColors.sonicCoral
-                          : StradioColors.borderSubtle,
-                    ),
-                  ),
-                  child: Text(
-                    _statusMessage!,
-                    textAlign: TextAlign.center,
-                    style: StradioTypography.metricLabel(
-                      color: _statusIsError
-                          ? StradioColors.textAccentDeep
-                          : StradioColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
+              UnfoldingSpace(
+                child: _statusMessage == null
+                    ? null
+                    : Container(
+                        key: ValueKey(_statusMessage),
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _statusIsError
+                              ? StradioColors.glowCoralSoft
+                              : StradioColors.surfaceCard,
+                          borderRadius: BorderRadius.circular(StradioRadii.lg),
+                          border: Border.all(
+                            color: _statusIsError
+                                ? StradioColors.sonicCoral
+                                : StradioColors.borderSubtle,
+                          ),
+                        ),
+                        child: Text(
+                          _statusMessage!,
+                          textAlign: TextAlign.center,
+                          style: StradioTypography.metricLabel(
+                            color: _statusIsError
+                                ? StradioColors.textAccentDeep
+                                : StradioColors.textPrimary,
+                          ),
+                        ),
+                      ),
+              ),
 
               // Primary Midnight Capsule Button ("Share Rhythm Card")
-              SizedBox(
-                height: 48,
-                child: FilledButton.icon(
-                  key: const Key('share_rhythm_primary_button'),
-                  onPressed: _busy ? null : _handleShareRhythmCard,
-                  style: FilledButton.styleFrom(
-                    textStyle: StradioTypography.pillBadge().copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
+              PressScale(
+                enabled: !_busy,
+                child: EdgeLight(
+                  running: _busy,
+                  child: SizedBox(
+                    height: 48,
+                    width: double.infinity,
+                    child: FilledButton(
+                      key: const Key('share_rhythm_primary_button'),
+                      // Keeps its colour while busy; the handler ignores taps.
+                      onPressed: _handleShareRhythmCard,
+                      child: BusyLabel(
+                        phase: _busy ? BusyPhase.busy : BusyPhase.idle,
+                        icon: Icons.ios_share_rounded,
+                        label: s.shareRhythmCardAction,
+                        busyLabel: s.preparingLabel,
+                        style: StradioTypography.pillBadge(
+                          color: StradioColors.textOnDark,
+                        ).copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+                      ),
                     ),
                   ),
-                  icon: _busy
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: StradioColors.textOnDark,
-                          ),
-                        )
-                      : const Icon(Icons.ios_share_rounded, size: 18),
-                  label: Text(s.shareRhythmCardAction),
                 ),
               ),
               const SizedBox(height: 10),

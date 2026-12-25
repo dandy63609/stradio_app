@@ -9,6 +9,8 @@ import '../models/sound_pack.dart';
 import '../services/preferences_service.dart';
 import '../theme/stradio_theme.dart';
 import 'glass_surface.dart';
+import 'motion/bending_slider.dart';
+import 'motion/motion.dart';
 
 /// Glassmorphism `Run & Rhythm Target` modal sheet opened from Pre-Run Ignition (Foto 3).
 ///
@@ -77,6 +79,18 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
     _isCustomDistance = !_presetDistances.any(
       (d) => (d - _distanceKm).abs() < 0.05,
     );
+  }
+
+  /// Plum when the pace does not suit the music, coral when it fits well.
+  static Color _matchColor(double syncPercent) {
+    final t = ((syncPercent - 78) / 20).clamp(0.0, 1.0) * 2;
+    return t < 1
+        ? Color.lerp(StradioColors.twilightPlum, StradioColors.rhythmViolet, t)!
+        : Color.lerp(
+            StradioColors.rhythmViolet,
+            StradioColors.sonicCoral,
+            t - 1,
+          )!;
   }
 
   void _resetDefaults() {
@@ -227,43 +241,23 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                               ),
                             ],
                           ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                StradioSoundPack.formatPace(_paceSec),
-                                style: StradioTypography.headingSmall(
-                                  fontSize: 16,
-                                  color: StradioColors.textAccentDeep,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                '/km',
-                                style: StradioTypography.metricLabel(),
-                              ),
-                            ],
+                          Text(
+                            isId ? 'menit/km' : 'min/km',
+                            style: StradioTypography.metricLabel(),
                           ),
                         ],
                       ),
-                      SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          activeTrackColor: StradioColors.sonicCoral,
-                          inactiveTrackColor: StradioColors.borderSubtle,
-                          thumbColor: StradioColors.surfaceCard,
-                          overlayColor: StradioColors.glowCoralSoft,
-                          trackHeight: 4.5,
-                        ),
-                        child: Slider(
-                          key: const Key('target_pace_slider'),
-                          value: _paceSec.toDouble(),
-                          min: 210,
-                          max: 900,
-                          divisions: 138,
-                          onChanged: (v) =>
-                              setState(() => _paceSec = v.round()),
-                        ),
+                      BendingSlider(
+                        key: const Key('target_pace_slider'),
+                        value: _paceSec.toDouble(),
+                        min: 210,
+                        max: 900,
+                        divisions: 138,
+                        tickEvery: 15,
+                        sweetSpot: optimalPace.toDouble(),
+                        color: _matchColor(syncPct),
+                        format: (v) => StradioSoundPack.formatPace(v.round()),
+                        onChanged: (v) => setState(() => _paceSec = v.round()),
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -357,28 +351,23 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                           ),
                         ],
                       ),
-                      if (_isCustomDistance) ...[
-                        const SizedBox(height: 6),
-                        SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            activeTrackColor: StradioColors.twilightPlum,
-                            inactiveTrackColor: StradioColors.borderSubtle,
-                            thumbColor: StradioColors.surfaceCard,
-                            overlayColor: StradioColors.glowVioletSoft,
-                            trackHeight: 4.5,
-                          ),
-                          child: Slider(
-                            key: const Key('target_distance_slider'),
-                            value: _distanceKm,
-                            min: 1.0,
-                            max: 21.1,
-                            divisions: 201,
-                            onChanged: (v) => setState(
-                              () => _distanceKm = (v * 10).round() / 10.0,
-                            ),
-                          ),
-                        ),
-                      ],
+                      UnfoldingSpace(
+                        child: !_isCustomDistance
+                            ? null
+                            : BendingSlider(
+                                key: const Key('target_distance_slider'),
+                                value: _distanceKm,
+                                min: 1.0,
+                                max: 21.1,
+                                divisions: 201,
+                                tickEvery: 1,
+                                color: StradioColors.twilightPlum,
+                                format: (v) => v.toStringAsFixed(1),
+                                onChanged: (v) => setState(
+                                  () => _distanceKm = (v * 10).round() / 10.0,
+                                ),
+                              ),
+                      ),
                     ],
                   ),
                 ),

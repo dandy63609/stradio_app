@@ -127,7 +127,11 @@ abstract class StradioStrings {
   String get dragCardHint;
   String get doubleTapResetHint;
   String get samplingPaletteHint;
-  String get renderingPng;
+  String get preparingLabel;
+  String get savingLabel;
+  String get savedLabel;
+  String get switchOnWord;
+  String get switchOffWord;
   String get shareStoryAction;
   String get shareStickerAction;
   String get savedToGalleryMessage;

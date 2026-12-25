@@ -1002,6 +1002,8 @@ void main() {
           await tap('pre_run_settings_button');
           await tap('settings_height_field');
           expect(tester.testTextInput.isVisible, isTrue);
+          await tester.ensureVisible(find.text('Settings'));
+          await tester.pumpAndSettle();
           await tester.tapAt(tester.getCenter(find.text('Settings')));
           await tester.pumpAndSettle();
           expect(tester.testTextInput.isVisible, isFalse);

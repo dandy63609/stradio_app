@@ -11,6 +11,7 @@ import '../../services/posthog_service.dart';
 import '../../services/recording_repository.dart';
 import '../../theme/stradio_theme.dart';
 import '../../widgets/share/cadence_summary_scene.dart';
+import '../../widgets/share/share_card_canvas.dart';
 import '../../widgets/share/share_card_view.dart';
 import '../../widgets/share/share_run_rhythm_sheet.dart';
 
@@ -43,14 +44,67 @@ class PostRunSummaryScreen extends StatefulWidget {
   State<PostRunSummaryScreen> createState() => _PostRunSummaryScreenState();
 }
 
-class _PostRunSummaryScreenState extends State<PostRunSummaryScreen> {
+class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
+    with SingleTickerProviderStateMixin {
   bool _saving = false;
   late bool _saved;
+
+  late final ShareCardData _data = ShareCardData(
+    metrics: widget.metrics,
+    soundPack: StradioSoundPack.byId(widget.soundPackId),
+    completedAt: widget.recording.createdAt,
+    language: widget.language,
+  );
+
+  /// Draws the numbers once, as soon as the page is there.
+  late final AnimationController _reveal = AnimationController(
+    vsync: this,
+    duration: summaryRevealTime,
+  )..addStatusListener(_onReveal);
+  Animation<double>? _pageOpening;
 
   @override
   void initState() {
     super.initState();
     _saved = widget.alreadySaved;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_reveal.isCompleted) return;
+    if (MediaQuery.disableAnimationsOf(context) ||
+        widget.metrics.totalSteps == 0) {
+      _reveal.value = 1;
+      return;
+    }
+    if (_pageOpening != null || _reveal.isAnimating) return;
+    _pageOpening = ModalRoute.of(context)?.animation;
+    _pageOpening?.addListener(_whenPageIsOpen);
+    _whenPageIsOpen();
+  }
+
+  void _whenPageIsOpen() {
+    // Nearly there is enough; page transitions end very slowly.
+    if ((_pageOpening?.value ?? 1) < 0.8 || !_reveal.isDismissed) return;
+    _pageOpening?.removeListener(_whenPageIsOpen);
+    _reveal.forward();
+  }
+
+  void _onReveal(AnimationStatus status) {
+    if (status == AnimationStatus.completed) setState(() {});
+  }
+
+  /// A tap anywhere shows everything at once.
+  void _skipReveal() {
+    if (_reveal.isAnimating) _reveal.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _pageOpening?.removeListener(_whenPageIsOpen);
+    _reveal.dispose();
+    super.dispose();
   }
 
   void _openShareSheet() {
@@ -93,14 +147,10 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final data = ShareCardData(
-      metrics: widget.metrics,
-      soundPack: StradioSoundPack.byId(widget.soundPackId),
-      completedAt: widget.recording.createdAt,
-      language: widget.language,
-    );
+    final data = _data;
     final s = StradioStrings.of(widget.language);
-    final scene = cadenceSummaryScene;
+    final revealed = _reveal.isCompleted;
+    final scene = revealed ? cadenceSummaryScene : cadenceSummaryStillScene;
     final width = MediaQuery.sizeOf(context).width;
 
     return Scaffold(
@@ -110,33 +160,47 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: SingleChildScrollView(
-              child: FittedBox(
-                child: Stack(
-                  children: [
-                    ShareCardView(
-                      key: const Key('cadence_summary_page'),
-                      scene: scene,
-                      data: data,
-                      frosted: false,
-                      pictureScale: math.min(width, 480) / scene.width,
-                      semanticLabel:
-                          '${s.cadenceTitle} ${data.spm} spm, '
-                          '${data.distance} km, ${data.duration}, '
-                          '${data.pace} /km, ${data.steps} ${s.stepsLabel}',
-                    ),
-                    _TapArea(
-                      buttonKey: const Key('export_ig_story_button'),
-                      rect: summaryShareButton,
-                      label: s.exportIgStoryAction,
-                      onTap: _openShareSheet,
-                    ),
-                    _TapArea(
-                      buttonKey: const Key('start_new_run_button'),
-                      rect: summaryNewRunButton,
-                      label: s.startNewRunAction,
-                      onTap: _saving ? null : _saveAndStartNewRun,
-                    ),
-                  ],
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (_) => _skipReveal(),
+                child: FittedBox(
+                  child: Stack(
+                    children: [
+                      ShareCardView(
+                        key: const Key('cadence_summary_page'),
+                        scene: scene,
+                        data: data,
+                        frosted: false,
+                        pictureScale: math.min(width, 480) / scene.width,
+                        semanticLabel:
+                            '${s.cadenceTitle} ${data.spm} spm, '
+                            '${data.distance} km, ${data.duration}, '
+                            '${data.pace} /km, ${data.steps} ${s.stepsLabel}',
+                      ),
+                      if (!revealed)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                painter: _RevealPainter(_reveal, data),
+                              ),
+                            ),
+                          ),
+                        ),
+                      _TapArea(
+                        buttonKey: const Key('export_ig_story_button'),
+                        rect: summaryShareButton,
+                        label: s.exportIgStoryAction,
+                        onTap: _openShareSheet,
+                      ),
+                      _TapArea(
+                        buttonKey: const Key('start_new_run_button'),
+                        rect: summaryNewRunButton,
+                        label: s.startNewRunAction,
+                        onTap: _saving ? null : _saveAndStartNewRun,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -145,6 +209,21 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen> {
       ),
     );
   }
+}
+
+class _RevealPainter extends CustomPainter {
+  _RevealPainter(this.reveal, this.data) : super(repaint: reveal);
+
+  final Animation<double> reveal;
+  final ShareCardData data;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintSummaryReveal(ShareCardCanvas(canvas), data, reveal.value);
+
+  @override
+  bool shouldRepaint(_RevealPainter old) =>
+      old.reveal != reveal || old.data != data;
 }
 
 /// Invisible button over a painted control, with ripple and screen reader label.

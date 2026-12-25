@@ -246,7 +246,19 @@ class StradioStringsId extends StradioStrings {
   String get samplingPaletteHint => 'Menyesuaikan palet warna foto...';
 
   @override
-  String get renderingPng => 'Merender PNG...';
+  String get preparingLabel => 'Menyiapkan...';
+
+  @override
+  String get savingLabel => 'Menyimpan...';
+
+  @override
+  String get savedLabel => 'Tersimpan';
+
+  @override
+  String get switchOnWord => 'Aktif';
+
+  @override
+  String get switchOffWord => 'Mati';
 
   @override
   String get shareStoryAction => 'Bagikan Story 9:16';

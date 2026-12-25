@@ -16,12 +16,17 @@ import 'package:flutter_test/flutter_test.dart'
     show LiveWidgetController, TestVSync, find;
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:stradio_app/evaluation/run_metrics_calculator.dart';
+import 'package:stradio_app/main.dart' show StradioApp;
+import 'package:stradio_app/models/experiment_models.dart';
 import 'package:stradio_app/models/sound_pack.dart';
 import 'package:stradio_app/screens/stradio/active_run_screen.dart';
+import 'package:stradio_app/screens/stradio/post_run_summary_screen.dart';
 import 'package:stradio_app/screens/stradio/share_studio_screen.dart';
 import 'package:stradio_app/services/audio_engine_service.dart';
 import 'package:stradio_app/services/foreground_notification_service.dart';
+import 'package:stradio_app/services/posthog_service.dart';
 import 'package:stradio_app/services/preferences_service.dart';
+import 'package:stradio_app/services/recording_repository.dart';
 import 'package:stradio_app/services/recording_service.dart';
 import 'package:stradio_app/theme/stradio_theme.dart';
 import 'package:stradio_app/widgets/cadence_dial.dart';
@@ -129,15 +134,23 @@ Future<void> _measureDial() async {
   wave.dispose();
 }
 
-Future<void> _measureFrames(String name, int seconds) async {
+/// Counts the frames of [seconds], or those drawn until [during] is done.
+Future<void> _measureFrames(
+  String name,
+  int seconds, {
+  Future<void> Function()? during,
+}) async {
   final frames = <ui.FrameTiming>[];
   void collect(List<ui.FrameTiming> more) => frames.addAll(more);
   WidgetsBinding.instance.addTimingsCallback(collect);
   final before = _processorTime();
-  await _wait(seconds);
+  await (during?.call() ?? _wait(seconds));
   final after = _processorTime();
   WidgetsBinding.instance.removeTimingsCallback(collect);
-  _write('$name: ${frames.length} frames in $seconds s');
+  _write(
+    '$name: ${frames.length} frames'
+    '${during == null ? ' in $seconds s' : ''}',
+  );
   _write('$name build: ${_spread(frames.map((f) => f.buildDuration))}');
   _write('$name draw: ${_spread(frames.map((f) => f.rasterDuration))}');
   final used = {
@@ -168,6 +181,113 @@ Future<void> _measureRun() async {
   await _wait(12);
   for (var part = 1; part <= 2; part++) {
     await _measureFrames('run $part', 20);
+  }
+}
+
+/// The moments in which something moves: the summary page appears, the pace is
+/// chosen, and a swipe opens the run.
+Future<void> _measureMoments() async {
+  final app = LiveWidgetController(WidgetsBinding.instance);
+  final navigator = GlobalKey<NavigatorState>();
+  runApp(
+    MaterialApp(
+      navigatorKey: navigator,
+      theme: StradioTheme.daylightTheme,
+      home: const ColoredBox(color: StradioColors.warmIvory),
+    ),
+  );
+  await _wait(3);
+  for (var i = 1; i <= 3; i++) {
+    await _measureFrames(
+      'summary $i',
+      0,
+      during: () async {
+        navigator.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => PostRunSummaryScreen(
+              recording: SavedRecording(
+                recordingId: 'R1',
+                createdAt: DateTime(2026, 12, 26, 7),
+                config: const ExperimentConfig(
+                  participantId: 'x',
+                  activity: Activity.jogging,
+                  phonePlacement: PhonePlacement.hand,
+                  placementDetail: '',
+                  trialNumber: 1,
+                ),
+                samples: const [],
+                liveStepCount: _metrics.totalSteps,
+                replayDetections: const {},
+              ),
+              metrics: _metrics,
+              sensorHealth: const SensorHealthReport(
+                sampleCount: 1,
+                requestedRateHz: 100,
+                effectiveRateHz: 100,
+                sampleDrops: 0,
+                latestTimestampNs: 0,
+              ),
+              store: FileRecordingStore(),
+              postHogService: PostHogTelemetryService(enabled: false),
+              alreadySaved: true,
+            ),
+          ),
+        );
+        await _wait(3);
+      },
+    );
+    navigator.currentState!.pop();
+    await _wait(2);
+  }
+
+  for (var i = 1; i <= 2; i++) {
+    await FileRecordingStore().clearActiveSessionCache();
+    runApp(
+      StradioApp(
+        key: ValueKey(i),
+        recordingService: RecordingService(source: _jog),
+        postHogService: PostHogTelemetryService(enabled: false),
+        foregroundNotificationService: NoopForegroundNotificationService(),
+        audioEngine: StradioAudioEngine.noop(),
+        showFirstLaunchModal: false,
+      ),
+    );
+    await _wait(8);
+    await app.tap(find.byKey(const Key('pre_run_sensor_button')));
+    await _wait(2);
+    final slider = find.byKey(const Key('target_pace_slider'));
+    await _measureFrames(
+      'pace slider $i',
+      0,
+      during: () async {
+        for (final way in [120.0, -160.0, 90.0]) {
+          await app.timedDrag(
+            slider,
+            Offset(way, 0),
+            const Duration(milliseconds: 900),
+          );
+        }
+      },
+    );
+    await app.tap(find.byKey(const Key('target_calibration_close_button')));
+    await _wait(2);
+    final start = find.byKey(const Key('swipe_to_start_pill'));
+    await _measureFrames(
+      'swipe to start $i',
+      0,
+      during: () async {
+        final track = app.getRect(start);
+        await app.timedDragFrom(
+          track.centerLeft + const Offset(28, 0),
+          Offset(track.width - 40, 0),
+          const Duration(milliseconds: 500),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      },
+    );
+    await _wait(3);
+    runApp(const SizedBox());
+    await _wait(2);
   }
 }
 
@@ -271,6 +391,7 @@ Future<void> main() async {
     await StradioPreferencesService.init();
     await _measureSpinner();
     await _measureDial();
+    await _measureMoments();
     await _measureRun();
     runApp(const SizedBox());
     await _wait(3);
