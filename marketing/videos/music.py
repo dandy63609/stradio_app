@@ -134,6 +134,8 @@ def master(y):
     k=filt(y,120,'high').mean(1);w=int(.4*SR);p=uniform_filter1d(k**2,w);loud=np.sqrt(p[p>np.percentile(p,40)].mean());y=y*(.145/loud)
     c=.84;pk=maximum_filter1d(abs(y).max(1),int(.006*SR));g=np.minimum(1,c/np.maximum(pk,1e-9));g=-maximum_filter1d(-g,int(.003*SR));g=uniform_filter1d(g,int(.003*SR));return np.clip(y*g[:,None],-c,c)
 def main(sp,out):
+    half=sp.get('half')# made at double tempo, then stretched, so 2x playback sounds normal
+    if half:sp=dict(sp,bpm=sp['bpm']*2)
     global PACK;PACK=sp['style']in('breakbeat','lari')# the packs' chords are unknown, so effects use open fifths
     T=60/sp['bpm'];n=round(sp['beats']*T*SR);tr=(pack_track if sp['style']in('breakbeat','lari')else style_track)(sp,n)
     b=np.arange(n)/SR/T;full=tr['dr']+tr['ba']+tr['ch']+tr['le'];light=tr['ch']+tr['le']+(tr['dr']*.0);muf=filt(full,500,'low',4)
@@ -156,4 +158,6 @@ def main(sp,out):
     y=master(mix+fxb);f=int(.004*SR);y[:f]*=np.linspace(0,1,f)[:,None];y[-f:]*=np.linspace(1,0,f)[:,None]
     pk=abs(y).max();import wave
     with wave.open(out,'wb')as w:w.setnchannels(2);w.setsampwidth(2);w.setframerate(SR);w.writeframes((y/pk*.84*32767).astype('<i2').tobytes())
+    if half:
+        subprocess.run(['ffmpeg','-v','error','-y','-i',out,'-af','rubberband=tempo=0.5:transients=crisp','-ar',str(SR),out+'.s.wav'],check=True);os.replace(out+'.s.wav',out)
 if __name__=='__main__':main(json.load(open(sys.argv[1])),sys.argv[2])

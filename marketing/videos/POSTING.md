@@ -26,7 +26,7 @@ One a day fills a month. The order below never puts two similar games back to ba
 | 20 | 04 Eyes only | Keep your head still | Did your head move? |
 | 21 | 30 Find the odd shoe | One of these can't dance | Which row? How many seconds? |
 | 22 | 06 Shoulders | Don't drop it | Left side or right side stronger? |
-| 23 | 23 Hold for 2x | Hold the left edge of the screen. He's late. | Did he make it? |
+| 23 | 23 Play at 2x | He's in slow motion. Wake him up at 2x. | What does the song sound like at 2x? |
 | 24 | 17 Clap back | I clap, you clap | How many out of 5? |
 | 25 | 29 What am I running on | Close your eyes first 🎧 | Score out of 3? |
 | 26 | 14 Heels up | Stand up for this one | Calves still alive? |
@@ -50,10 +50,11 @@ One a day fills a month. The order below never puts two similar games back to ba
 |---|---|---|---|---|
 | One tap | Pauses, since March 2026. Some accounts may still mute instead | Pauses | Pauses | 21, 22 |
 | Two quick taps | Like | Like | Like (not confirmed, test it) | 26 |
-| Hold the left or right edge | 2x speed | 2x speed, reports vary on which edge | 2x speed, rolled out during 2026 | 23 |
+| Hold the left or right edge | Opens a menu: 0.5x, 1x, 1.5x, 2x (seen on an Android phone, December 2026) | 2x speed while held, reports vary on which edge | 2x speed while held, rolled out during 2026 | 23 |
 
 - One tap pauses, so no game may ask people to tap along on the screen. Video 18 says to tap the table.
-- If 2x does not work for you on one app, skip video 23 there.
+- Video 23 is made at half speed on purpose. At 2x the song and the runner play at their normal speed, whether people use the menu or hold the edge.
+- Opening the comments shrinks the video and seems to cut off its top and bottom. Keep the main text and the game between about 240 and 1680 px from the top.
 - A pause icon can cover the middle of the screen. Video 21 keeps its clock above it.
 
 ## Keep these areas clear in new videos (1080x1920)
