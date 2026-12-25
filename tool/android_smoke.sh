@@ -4,7 +4,7 @@
 # the app through what happens on a real run: locked screen, battery saving,
 # a call, another music app, earphones, the notification buttons, the phone
 # putting it to sleep, swiping it away and an update.
-set -euo pipefail
+set -Eeuo pipefail
 
 APK="$1"
 OTHER="$2"
@@ -27,7 +27,7 @@ python3 tool/android_footsteps.py > "$SMOKE/footsteps.log" 2>&1 &
 FEET=$!
 
 LOG=/data/data/$APP/app_flutter/smoke.log
-read_log() { adb shell "cat $LOG 2>/dev/null" | tr -d '\r'; }
+read_log() { adb shell "cat $LOG 2>/dev/null || true" | tr -d '\r'; }
 picture() { adb exec-out screencap -p > "$SMOKE/$1.png" || true; }
 start() { adb shell am start -n "$APP/.MainActivity" >/dev/null; }
 last_run() { read_log | grep ' RUN ' | tail -1; }
@@ -42,6 +42,7 @@ finish() {
   grep -E "FATAL EXCEPTION|ANR in|ForegroundService.*(Exception|Error)" -A8 "$SMOKE/logcat.txt" | head -60 || true
 }
 trap finish EXIT
+trap 'echo "FAILED at line $LINENO: $BASH_COMMAND"' ERR
 
 wait_for() {
   for _ in $(seq 1 100); do
@@ -69,7 +70,7 @@ expect_steps() {
 }
 press() {
   adb shell cmd statusbar expand-notifications; sleep 3
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
   local spot
   spot="$(adb shell cat /sdcard/ui.xml | python3 -c "
 import re, sys
@@ -140,7 +141,7 @@ adb shell settings put system font_scale 2.0
 adb shell cmd uimode night yes >/dev/null || true
 start
 wait_for 'SHOW swipeaway'; sleep 1; picture large_text
-TASK="$(adb shell dumpsys activity activities | tr -d '\r' | grep -oE 'ActivityRecord\{[^}]*com\.stradio\.app[^}]* t[0-9]+' | head -1 | grep -oE '[0-9]+$')"
+TASK="$(adb shell dumpsys activity activities | tr -d '\r' | grep -oE 'ActivityRecord\{[^}]*com\.stradio\.app[^}]* t[0-9]+' | head -1 | grep -oE '[0-9]+$' || true)"
 adb shell am stack remove "$TASK" || adb shell am task remove "$TASK" || true
 sleep 15
 if adb shell dumpsys activity services $APP | grep -q ForegroundService; then
