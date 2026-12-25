@@ -1,0 +1,3 @@
+const {chromium}=require('playwright'),fs=require('fs');(async()=>{const[mode,a,b,fps]=process.argv.slice(2);const br=await chromium.launch();const p=await br.newPage();p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>console.log(m.text()));await p.goto('file://'+__dirname+'/index.html');await p.evaluate(()=>ready);
+const shot=async(t,f)=>{const d=await p.evaluate(t=>{draw(t);return document.getElementById('c').toDataURL('image/jpeg',.94)},t);fs.writeFileSync(f,Buffer.from(d.split(',')[1],'base64'))};
+if(mode=='stills'){for(const k of a.split(','))await shot(+k*60/190,`still_${k}.jpg`)}else for(let i=+a;i<+b;i++)await shot(i/+fps,`fr/${String(i).padStart(5,'0')}.jpg`);await br.close()})()
