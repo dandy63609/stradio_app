@@ -113,11 +113,22 @@ Future<void> _saveReport(String Function(StradioStrings) expected) async {
   await _show('share');
   await _tap('share_rhythm_open_studio_button');
   await _tap('share_save_gallery_button');
-  await _wait(6);
   final texts = AppLanguage.values.map((l) => expected(StradioStrings.of(l)));
-  final shown = texts.where((text) => find.text(text).evaluate().isNotEmpty);
-  if (shown.isEmpty) throw StateError('Not on the screen: ${texts.first}');
-  _write('CHECK ${shown.first}');
+  bool isShown(String text) => find.text(text).evaluate().isNotEmpty;
+  // A busy simulator needs a while to draw and encode the picture.
+  final watch = Stopwatch()..start();
+  while (!texts.any(isShown) && watch.elapsed.inSeconds < 60) {
+    await _wait(1);
+  }
+  if (!texts.any(isShown)) {
+    final screen = find.byType(Text).evaluate().map((e) => e.widget as Text);
+    _write('SCREEN ${screen.map((t) => t.data).join(' | ')}');
+    throw StateError('Not on the screen: ${texts.first}');
+  }
+  _write(
+    'CHECK ${texts.firstWhere(isShown)} '
+    '(${3 + watch.elapsed.inSeconds} s after the tap)',
+  );
   await _show('save');
 }
 
