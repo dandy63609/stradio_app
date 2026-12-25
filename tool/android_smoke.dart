@@ -213,6 +213,7 @@ Future<void> main() async {
       showFirstLaunchModal: false,
     ),
   );
+  await _wait(2); // The first screen has to be drawn first.
   try {
     await [_wholeRun, _cutOffRun, _recoverRun][starts]();
     _write('DONE ${starts + 1}');
