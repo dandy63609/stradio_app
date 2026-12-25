@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import com.pravera.flutter_foreground_task.service.ForegroundService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -34,6 +35,9 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         audioFocus?.dispose()
         audioFocus = null
+        // The run lives in this screen. An update of its notification can bring the
+        // service back just after Android stopped it for a swiped away app.
+        stopService(Intent(this, ForegroundService::class.java))
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
