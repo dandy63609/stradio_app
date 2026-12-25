@@ -33,6 +33,9 @@ void _write(String line) => _log.writeAsStringSync(
 int _readings = 0;
 double _lowest = double.infinity;
 double _highest = double.negativeInfinity;
+// All movements of the phone since the start of the run.
+int _pushes = 0;
+bool _pushing = false;
 
 void _watchSensor() {
   accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
@@ -40,6 +43,8 @@ void _watchSensor() {
         _readings++;
         if (event.z < _lowest) _lowest = event.z;
         if (event.z > _highest) _highest = event.z;
+        if (!_pushing && event.z > 14) _pushes++;
+        _pushing = event.z > (_pushing ? 11.5 : 14);
       });
 }
 
@@ -67,7 +72,8 @@ class _WatchedNotification extends FlutterForegroundNotificationService {
         'RUN $second s, $steps steps, ${isRunning ? 'running' : 'paused'}, '
         '${WidgetsBinding.instance.lifecycleState?.name}, '
         'music ${isMusicOn ? 'on' : 'off'}, $_readings readings '
-        '${_lowest.toStringAsFixed(1)} to ${_highest.toStringAsFixed(1)}',
+        '${_lowest.toStringAsFixed(1)} to ${_highest.toStringAsFixed(1)}, '
+        '$_pushes pushes',
       );
       _readings = 0;
       _lowest = double.infinity;

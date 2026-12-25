@@ -35,6 +35,7 @@ picture() { adb exec-out screencap -p > "$SMOKE/$1.png" || true; }
 start() { adb shell am start -n "$APP/.MainActivity" >/dev/null; }
 last_run() { read_log | grep ' RUN ' | tail -1; }
 steps() { last_run | sed -E 's/.* ([0-9]+) steps.*/\1/'; }
+pushes() { last_run | sed -E 's/.* ([0-9]+) pushes.*/\1/'; }
 seconds() { last_run | sed -E 's/.* RUN ([0-9]+) s.*/\1/'; }
 fail() { echo "FAILED: $1"; picture failed; exit 1; }
 # Goes on with the other situations, so that one start shows all problems.
@@ -75,12 +76,15 @@ expect_state() {
   done
   problem "$2"
 }
-# Steps must go on. 160 steps per minute, so 40 seconds are about 107.
+# Every movement that the motion sensor reports must be counted. The emulator
+# gets 160 per minute but may pass them on more slowly.
 expect_steps() {
-  local before after
-  before="$(steps)"; sleep "$2"; after="$(steps)"
-  echo "$1: $before -> $after steps in $2 s"
-  (( after - before >= $2 )) || problem "$1: steps were lost."
+  local before after moved_before moved
+  before="$(steps)"; moved_before="$(pushes)"; sleep "$2"
+  after="$(steps)"; moved=$(( $(pushes) - moved_before ))
+  echo "$1: $before -> $after steps for $moved movements in $2 s"
+  (( (after - before) * 10 >= moved * 8 - 20 )) || problem "$1: steps were lost."
+  (( moved > 0 )) || problem "$1: the motion sensor stopped."
 }
 press() {
   local spot
@@ -139,17 +143,17 @@ adb shell am force-stop com.stradio.otherapp
 
 PID="$(adb shell pidof $APP | tr -d '\r')"
 BEFORE="$(seconds)"
-STEPS_BEFORE="$(steps)"
+STEPS_BEFORE="$(steps)"; MOVED_BEFORE="$(pushes)"
 adb shell kill -STOP "$PID"; sleep 25; adb shell kill -CONT "$PID"; sleep 6
 AFTER="$(seconds)"
-STEPS_AFTER="$(steps)"
-echo "Around 25 seconds of sleep: $BEFORE s -> $AFTER s, $STEPS_BEFORE -> $STEPS_AFTER steps"
+STEPS_AFTER="$(steps)"; MOVED=$(( $(pushes) - MOVED_BEFORE ))
+echo "Around 25 seconds of sleep: $BEFORE s -> $AFTER s, $STEPS_BEFORE -> $STEPS_AFTER steps for $MOVED movements"
 # Some phones hand over the missed movements afterwards. Then time and steps
 # both count. Otherwise neither of them does, and the runner is told.
 SLEPT=no
 if (( AFTER - BEFORE <= 12 )); then
   SLEPT=yes
-elif (( (STEPS_AFTER - STEPS_BEFORE) < (AFTER - BEFORE) * 2 )); then
+elif (( (STEPS_AFTER - STEPS_BEFORE) * 10 < MOVED * 8 - 20 || MOVED < 5 )); then
   problem "Sleep was counted as running."
 fi
 expect_steps "After the sleep" 20
@@ -173,15 +177,23 @@ adb shell settings put system font_scale 2.0
 adb shell cmd uimode night yes >/dev/null || true
 start
 wait_for 'SHOW swipeaway'; sleep 1; picture large_text
-TASK="$(adb shell dumpsys activity activities | tr -d '\r' | grep -oE 'ActivityRecord\{[^}]*com\.stradio\.app[^}]* t[0-9]+' | head -1 | grep -oE '[0-9]+$' || true)"
-adb shell am stack remove "$TASK" || adb shell am task remove "$TASK" || true
+TASK="$(adb shell am stack list | tr -d '\r' | awk '
+  /^(Stack|RootTask) id=/ { split($2, id, "="); stack = id[2] }
+  /com\.stradio\.app\// { print stack; exit }')"
+adb shell am stack remove "$TASK"
 sleep 15
+adb shell am stack list | grep -q "$APP/" && problem "The app could not be swiped away."
+GONE=yes
 if adb shell dumpsys activity services $APP | grep -q ForegroundService; then
   adb shell cmd statusbar expand-notifications; sleep 2
+  GONE=no
   problem "The notification stays after the app was swiped away."
 fi
-adb shell dumpsys power | grep -q 'ForegroundService:WakeLock' && problem "The phone is kept awake."
-echo "OK: Swiping the app away leaves nothing behind"
+if adb shell dumpsys power | grep "WAKE_LOCK.*'ForegroundService:WakeLock'"; then
+  GONE=no
+  problem "The phone is kept awake."
+fi
+[ "$GONE" = no ] || echo "OK: Swiping the app away leaves nothing behind"
 
 echo "== Update"
 adb shell am force-stop $APP
