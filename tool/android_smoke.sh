@@ -42,7 +42,8 @@ PROBLEMS=0
 problem() { echo "PROBLEM: $1"; PROBLEMS=$((PROBLEMS + 1)); picture "problem-$PROBLEMS"; }
 finish() {
   kill "$FEET" 2>/dev/null || true
-  read_log > "$SMOKE/smoke.log" || true
+  local log; log="$(read_log)" || true
+  [ -z "$log" ] || echo "$log" > "$SMOKE/smoke.log"
   adb logcat -d > "$SMOKE/logcat.txt" || true
   cat "$SMOKE/smoke.log"
   tail -3 "$SMOKE/footsteps.log" || true
@@ -51,9 +52,15 @@ finish() {
 trap finish EXIT
 trap 'echo "FAILED at line $LINENO: $BASH_COMMAND"' ERR
 
+emulator_state() {
+  pgrep -af qemu | cut -c1-80 || echo "Its process has ended."
+  free -m | head -2
+  sudo dmesg | tail -5 || true
+}
 wait_for() {
   for _ in $(seq 1 100); do
-    local log; log="$(read_log)"
+    local log; log="$(read_log)" || { echo "FAILED: The emulator is gone."; emulator_state; exit 1; }
+    [ -z "$log" ] || echo "$log" > "$SMOKE/smoke.log"
     if grep -q "$1" <<<"$log"; then return 0; fi
     if grep -q ' ERROR ' <<<"$log"; then fail "The app reported an error."; fi
     sleep 2
@@ -125,17 +132,27 @@ adb shell am force-stop com.stradio.otherapp
 
 PID="$(adb shell pidof $APP | tr -d '\r')"
 BEFORE="$(seconds)"
+STEPS_BEFORE="$(steps)"
 adb shell kill -STOP "$PID"; sleep 25; adb shell kill -CONT "$PID"; sleep 6
 AFTER="$(seconds)"
-echo "Run time around 25 seconds of sleep: $BEFORE s -> $AFTER s"
-(( AFTER - BEFORE <= 12 )) || problem "Sleep was counted as running."
+STEPS_AFTER="$(steps)"
+echo "Around 25 seconds of sleep: $BEFORE s -> $AFTER s, $STEPS_BEFORE -> $STEPS_AFTER steps"
+# Some phones hand over the missed movements afterwards. Then time and steps
+# both count. Otherwise neither of them does, and the runner is told.
+SLEPT=no
+if (( AFTER - BEFORE <= 12 )); then
+  SLEPT=yes
+elif (( (STEPS_AFTER - STEPS_BEFORE) < (AFTER - BEFORE) * 2 )); then
+  problem "Sleep was counted as running."
+fi
 expect_steps "After the sleep" 20
 
 adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY >/dev/null 2>&1 || true
 
 start
 adb shell touch /data/data/$APP/app_flutter/finish
-wait_for 'SHOW slept'; sleep 1; picture slept
+wait_for 'SHOW note'; sleep 1; picture note
+read_log | grep -q "SHOW note $SLEPT" || problem "The note about the sleep is wrong (slept: $SLEPT)."
 wait_for 'SHOW summary'; sleep 1; picture summary
 wait_for 'SHOW save'; sleep 1; picture save
 wait_for ' DONE 1'

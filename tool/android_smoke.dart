@@ -166,12 +166,8 @@ Future<void> _wholeRun() async {
   _write('SHOW situations');
   await back.future.timeout(const Duration(minutes: 15));
   listener.dispose();
-  await _until(
-    'the note about sleep',
-    () => _isShown(_key('slept_note')),
-    s: 5,
-  );
-  await _show('slept');
+  await _wait(1);
+  await _show('note ${_isShown(_key('slept_note')) ? 'yes' : 'no'}');
   await _wait(4);
   final hold = await _app.startGesture(
     _app.getCenter(_key('hold_to_end_run_button')),
