@@ -21,6 +21,7 @@ import 'package:stradio_app/services/recording_repository.dart';
 import 'package:stradio_app/services/recording_service.dart';
 import 'package:stradio_app/services/run_clock.dart';
 import 'package:stradio_app/theme/stradio_theme.dart';
+import 'package:stradio_app/widgets/glass_action_track.dart';
 
 class _MemoryStore implements RecordingStore {
   final List<SavedRecording> saved = [];
@@ -500,6 +501,59 @@ void main() {
       expect(store.saved.single.liveStepCount, 780);
       expect(store.cache, isNull);
     });
+  });
+
+  testWidgets('A step refreshes the numbers, not the whole screen', (
+    tester,
+  ) async {
+    final sensor = StreamController<AccelerometerEvent>.broadcast();
+    addTearDown(sensor.close);
+    var now = DateTime(2026, 12, 26, 7);
+    void move(double push) {
+      now = now.add(const Duration(milliseconds: 25));
+      sensor.add(AccelerometerEvent(0.3, 1.2, 9.5 + push, now));
+    }
+
+    final alive = Timer.periodic(
+      const Duration(milliseconds: 100),
+      (_) => sensor.add(AccelerometerEvent(0.3, 1.2, 9.5, now)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StradioTheme.daylightTheme,
+        home: ActiveRunScreen(
+          store: _MemoryStore(),
+          recordingService: RecordingService(
+            source: (_) => sensor.stream,
+            userSource: (_) => const Stream.empty(),
+          ),
+          postHogService: _telemetry(),
+          foregroundService: NoopForegroundNotificationService(),
+          audioEngine: StradioAudioEngine.noop(),
+          autoStart: true,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    alive.cancel();
+    await tester.pumpAndSettle();
+
+    String shown(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+    final wholeScreen = tester.widget(find.byType(GlassActionTrack));
+    expect(shown('active_run_step_count'), '0');
+
+    for (var step = 0; step < 8; step++) {
+      for (final push in [0.0, 0, 0, 0, 0, 0, 5, 8, 5, 0, 0, 0, 0, 0, 0]) {
+        move(push.toDouble());
+      }
+      await tester.pump();
+    }
+
+    expect(int.parse(shown('active_run_step_count')), greaterThan(5));
+    expect(int.parse(shown('active_run_cadence_monolith')), closeTo(160, 4));
+    // The same widget means that nothing around the numbers was built again.
+    expect(tester.widget(find.byType(GlassActionTrack)), same(wholeScreen));
+    await tester.pumpWidget(const SizedBox());
   });
 
   group('Loading before a run', () {

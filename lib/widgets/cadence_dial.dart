@@ -63,14 +63,12 @@ class CadenceDial extends StatelessWidget {
             ),
             Positioned.fill(
               child: RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: animation,
-                  builder: (_, _) => CustomPaint(
-                    painter: _WavePainter(
-                      radius: radius,
-                      turn: turn(),
-                      energy: energy(),
-                    ),
+                child: CustomPaint(
+                  painter: _WavePainter(
+                    animation,
+                    radius: radius,
+                    readTurn: turn,
+                    readEnergy: energy,
                   ),
                 ),
               ),
@@ -125,16 +123,8 @@ class _RingsPainter extends CustomPainter {
 
     canvas
       ..drawCircle(center, radius, hairline)
-      ..drawLine(
-        center - Offset(radius, 0),
-        center + Offset(radius, 0),
-        cross,
-      )
-      ..drawLine(
-        center - Offset(0, radius),
-        center + Offset(0, radius),
-        cross,
-      )
+      ..drawLine(center - Offset(radius, 0), center + Offset(radius, 0), cross)
+      ..drawLine(center - Offset(0, radius), center + Offset(0, radius), cross)
       ..drawCircle(
         center,
         coreRadius,
@@ -166,15 +156,20 @@ class _RingsPainter extends CustomPainter {
 
 /// The moving part: turning dashed ring, wave and the dot that marks a step.
 class _WavePainter extends CustomPainter {
-  const _WavePainter({
+  _WavePainter(
+    Listenable animation, {
     required this.radius,
-    required this.turn,
-    required this.energy,
-  });
+    required this.readTurn,
+    required this.readEnergy,
+  }) : super(repaint: animation);
 
   final double radius;
-  final double turn;
-  final double energy;
+  final double Function() readTurn;
+  final double Function() readEnergy;
+
+  // Read once per picture, so that nothing but this painter works on a frame.
+  double turn = 0;
+  double energy = 0;
 
   static const int _points = 96;
 
@@ -205,6 +200,8 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    turn = readTurn();
+    energy = readEnergy();
     final center = size.center(Offset.zero);
     _paintTurningRing(canvas, center);
     _paintWave(canvas, size, center.dy);
@@ -263,8 +260,7 @@ class _WavePainter extends CustomPainter {
           (0.78 + 0.22 * math.sin(t * math.pi * 2 - swellTravel));
       final wave = math.sin(angle) * height;
       final coralY = midY - wave * coralHeight;
-      final violetY =
-          midY + 2 + math.sin(angle + 0.45) * height * violetHeight;
+      final violetY = midY + 2 + math.sin(angle + 0.45) * height * violetHeight;
       final dashedY = midY - wave * coralHeight * 0.42;
       if (i == 0) {
         coral.moveTo(x, coralY);
@@ -376,6 +372,5 @@ class _WavePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_WavePainter old) =>
-      old.radius != radius || old.turn != turn || old.energy != energy;
+  bool shouldRepaint(_WavePainter old) => true;
 }

@@ -118,6 +118,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       ListQueue<SensorSample>();
   SensorSample? _latestSample;
 
+  /// Tells the numbers on screen to refresh. A step comes about three times a
+  /// second, so it must not rebuild the whole screen as `setState` does.
+  final _LiveNumbers _numbers = _LiveNumbers();
+
   final RunClock _runClock = RunClock();
   Timer? _stepPulseTimer;
   Timer? _holdHintTimer;
@@ -325,9 +329,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       if (!available) {
         setState(() {
           _streamState = _RunStreamState.sensorError;
-          _sensorErrorText = StradioStrings.of(
-            widget.language,
-          ).sensorUnavailableMessage;
+          _sensorErrorText = StradioStrings.of(widget.language)
+              .sensorUnavailableMessage;
         });
         _syncRibbonAnimation();
         return;
@@ -347,9 +350,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
           setState(() {
             _streamState = _RunStreamState.sensorError;
             debugPrint('Motion sensor failed: $err');
-            _sensorErrorText = StradioStrings.of(
-              widget.language,
-            ).sensorUnavailableMessage;
+            _sensorErrorText = StradioStrings.of(widget.language)
+                .sensorUnavailableMessage;
           });
           _syncRibbonAnimation();
         },
@@ -366,9 +368,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       setState(() {
         _streamState = _RunStreamState.sensorError;
         debugPrint('Motion sensor did not start: $error');
-        _sensorErrorText = StradioStrings.of(
-          widget.language,
-        ).sensorUnavailableMessage;
+        _sensorErrorText = StradioStrings.of(widget.language)
+            .sensorUnavailableMessage;
       });
       _syncRibbonAnimation();
     }
@@ -386,7 +387,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         return;
       }
       final before = _activeDurationSeconds ~/ 10;
-      setState(() => _activeDurationSeconds += secondsPassed);
+      _activeDurationSeconds += secondsPassed;
+      _numbers.refresh();
       _audioEngine.updateCadence(_currentLiveCadenceSpm());
       _syncForegroundNotification(isRunning: true);
       if (_activeDurationSeconds ~/ 10 > before) {
@@ -492,7 +494,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       unawaited(_audioEngine.onStepDetected(cadenceSpm: liveSpm));
       _triggerStepRefractionPulse();
       _syncForegroundNotification(isRunning: true);
-      setState(() {});
+      _numbers.refresh();
     }
   }
 
@@ -523,13 +525,11 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     }
     _stepPulseTimer?.cancel();
     _stepPulseTimer = Timer(const Duration(milliseconds: 1000), () {
-      if (mounted) {
-        setState(() {
-          _stepPulseActive = false;
-          _continuousWaveController.stop();
-          _pulseStartEnergy = 0.0;
-        });
-      }
+      if (!mounted) return;
+      _stepPulseActive = false;
+      _continuousWaveController.stop();
+      _pulseStartEnergy = 0.0;
+      _numbers.refresh();
     });
   }
 
@@ -1141,6 +1141,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     _ribbonController.dispose();
     _continuousWaveController.dispose();
     _holdController.dispose();
+    _numbers.dispose();
     _foregroundService.removeActionListener(_handleNotificationAction);
     unawaited(_foregroundService.stopWorkoutService());
     if (_ownsAudioEngine) {
@@ -1152,43 +1153,30 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final s = StradioStrings.of(widget.language);
+  bool get _allowDialSimulate =>
+      _streamState == _RunStreamState.sensorError || _isDeveloperMode;
+
+  /// Part of the screen that follows every step and second.
+  Widget _live(Widget Function() build) =>
+      ListenableBuilder(listenable: _numbers, builder: (_, _) => build());
+
+  String _liveBadgeLabel(StradioStrings s) => switch (_streamState) {
+    _RunStreamState.running =>
+      'LIVE • ${_formatDuration(_activeDurationSeconds)}',
+    _RunStreamState.paused =>
+      '${s.pausedLabel} • ${_formatDuration(_activeDurationSeconds)}',
+    _RunStreamState.connecting => s.calibratingLabel,
+    _RunStreamState.sensorError => s.standbyLabel,
+  };
+
+  Widget _buildStatusPill(StradioStrings s) {
     final isId = widget.language == AppLanguage.id;
-    final steps = _primaryDetections.length;
-    final liveSpm = _currentLiveCadenceSpm();
-    final hasCadence = liveSpm > 0;
     final isRunning = _streamState == _RunStreamState.running;
-    final isPaused = _streamState == _RunStreamState.paused;
     final isSensorError = _streamState == _RunStreamState.sensorError;
+    final hasCadence = _currentLiveCadenceSpm() > 0;
     final isMusicPaused = isRunning && _audioEngine.isMusicInterrupted;
-    final allowDialSimulate = isSensorError || _isDeveloperMode;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final screen = MediaQuery.sizeOf(context);
-    // Small phones, split screen and large text keep a tighter layout.
-    final roomy =
-        screen.width >= 360 &&
-        screen.height >= 700 &&
-        MediaQuery.textScalerOf(context).scale(1) <= 1.05;
     // While steps come in, the number and the wave already say so.
     final hideStatusPill = isRunning && hasCadence && !isMusicPaused;
-
-    final currentDistanceKm = _distanceEstimator.distanceKm;
-    final speedKmh = RunMetricsCalculator.estimateSpeedKmh(
-      distanceKm: currentDistanceKm,
-      activeDurationSeconds: _activeDurationSeconds,
-    );
-    final liveSpeedKmh = RunMetricsCalculator.estimateLiveSpeedKmh(
-      liveCadenceSpm: liveSpm,
-      activity: _labSettings.activity,
-      heightCm: widget.userHeightCm,
-      fallbackSpeedKmh: speedKmh,
-    );
-    final paceText = (steps > 0 && liveSpeedKmh >= 0.5)
-        ? _formatPaceFromSpeedKmh(liveSpeedKmh)
-        : '--:--';
-
     final (statusText, statusDotColor) = switch (_streamState) {
       _RunStreamState.running => (
         isMusicPaused
@@ -1217,15 +1205,119 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         StradioColors.textAccentDeep,
       ),
     };
+    return AnimatedOpacity(
+      opacity: hideStatusPill ? 0 : 1,
+      duration: const Duration(milliseconds: 240),
+      child: IgnorePointer(
+        ignoring: hideStatusPill,
+        child: GlassSurface.inset(
+          borderRadius: BorderRadius.circular(StradioRadii.full),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: isSensorError
+                  ? const Key('simulate_stride_banner_button')
+                  : const Key('active_run_status_pill'),
+              borderRadius: BorderRadius.circular(StradioRadii.full),
+              onTap: isMusicPaused
+                  ? _audioEngine.resumeMusic
+                  : _allowDialSimulate
+                  ? _simulateSingleStride
+                  : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: statusDotColor,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      statusText,
+                      style: StradioTypography.microCap(
+                        color: StradioColors.textSecondary,
+                      ).copyWith(fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-    final liveBadgeLabel = switch (_streamState) {
-      _RunStreamState.running =>
-        'LIVE • ${_formatDuration(_activeDurationSeconds)}',
-      _RunStreamState.paused =>
-        '${s.pausedLabel} • ${_formatDuration(_activeDurationSeconds)}',
-      _RunStreamState.connecting => s.calibratingLabel,
-      _RunStreamState.sensorError => s.standbyLabel,
-    };
+  Widget _buildMetrics(StradioStrings s, {required bool large}) {
+    final steps = _primaryDetections.length;
+    final distanceKm = _distanceEstimator.distanceKm;
+    final liveSpeedKmh = RunMetricsCalculator.estimateLiveSpeedKmh(
+      liveCadenceSpm: _currentLiveCadenceSpm(),
+      activity: _labSettings.activity,
+      heightCm: widget.userHeightCm,
+      fallbackSpeedKmh: RunMetricsCalculator.estimateSpeedKmh(
+        distanceKm: distanceKm,
+        activeDurationSeconds: _activeDurationSeconds,
+      ),
+    );
+    final paceText = (steps > 0 && liveSpeedKmh >= 0.5)
+        ? _formatPaceFromSpeedKmh(liveSpeedKmh)
+        : '--:--';
+    return Row(
+      children: [
+        Expanded(
+          child: _MonolithMetricItem(
+            label: s.distanceLabel.toUpperCase(),
+            large: large,
+            value: distanceKm.toStringAsFixed(2),
+            unit: 'km',
+          ),
+        ),
+        const _MetricDot(),
+        Expanded(
+          child: _MonolithMetricItem(
+            valueKey: const Key('active_run_pace_value'),
+            label: s.paceLabel.toUpperCase(),
+            large: large,
+            value: paceText,
+            unit: '/km',
+          ),
+        ),
+        const _MetricDot(),
+        Expanded(
+          child: _MonolithMetricItem(
+            valueKey: const Key('active_run_step_count'),
+            label: s.stepsLabel.toUpperCase(),
+            large: large,
+            value: _formatSteps(steps),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = StradioStrings.of(widget.language);
+    final isId = widget.language == AppLanguage.id;
+    final isRunning = _streamState == _RunStreamState.running;
+    final isPaused = _streamState == _RunStreamState.paused;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final screen = MediaQuery.sizeOf(context);
+    // Small phones, split screen and large text keep a tighter layout.
+    final roomy =
+        screen.width >= 360 &&
+        screen.height >= 700 &&
+        MediaQuery.textScalerOf(context).scale(1) <= 1.05;
 
     final page = Scaffold(
       backgroundColor: StradioColors.warmIvory,
@@ -1312,13 +1404,19 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                                     ),
                                     const SizedBox(width: 5),
                                     Flexible(
-                                      child: Text(
-                                        liveBadgeLabel,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: StradioTypography.microCap(
-                                          color: StradioColors.textPrimary,
-                                        ).copyWith(fontSize: roomy ? 10.5 : 9.5),
+                                      child: _live(
+                                        () => Text(
+                                          _liveBadgeLabel(s),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style:
+                                              StradioTypography.microCap(
+                                                color:
+                                                    StradioColors.textPrimary,
+                                              ).copyWith(
+                                                fontSize: roomy ? 10.5 : 9.5,
+                                              ),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1361,12 +1459,15 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text(
-                          hasCadence ? '${liveSpm.round()}' : '--',
-                          key: const Key('active_run_cadence_monolith'),
-                          style: StradioTypography.metricHero(fontSize: 72)
-                              .copyWith(letterSpacing: -3.6),
-                        ),
+                        _live(() {
+                          final liveSpm = _currentLiveCadenceSpm();
+                          return Text(
+                            liveSpm > 0 ? '${liveSpm.round()}' : '--',
+                            key: const Key('active_run_cadence_monolith'),
+                            style: StradioTypography.metricHero(fontSize: 72)
+                                .copyWith(letterSpacing: -3.6),
+                          );
+                        }),
                         const SizedBox(width: 8),
                         Text(
                           'SPM',
@@ -1383,12 +1484,13 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                     ),
                     Text(
                       'CADENCE MONOLITH',
-                      style: StradioTypography.microCap(
-                        color: StradioColors.textSecondary,
-                      ).copyWith(
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 1.3,
-                      ),
+                      style:
+                          StradioTypography.microCap(
+                            color: StradioColors.textSecondary,
+                          ).copyWith(
+                            fontWeight: FontWeight.w400,
+                            letterSpacing: 1.3,
+                          ),
                     ),
                   ],
                 ),
@@ -1398,7 +1500,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                   child: GestureDetector(
                     key: const Key('active_run_glass_lens'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: allowDialSimulate ? _simulateSingleStride : null,
+                    onTap: _allowDialSimulate ? _simulateSingleStride : null,
                     child: CadenceDial(
                       animation: Listenable.merge([
                         _ribbonController,
@@ -1413,60 +1515,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
 
                 // 4. Status pill for what the dial cannot show: waiting for steps,
                 // paused, music paused, no sensor
-                Center(
-                  child: AnimatedOpacity(
-                    opacity: hideStatusPill ? 0 : 1,
-                    duration: const Duration(milliseconds: 240),
-                    child: IgnorePointer(
-                      ignoring: hideStatusPill,
-                      child: GlassSurface.inset(
-                        borderRadius: BorderRadius.circular(StradioRadii.full),
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(
-                            key: isSensorError
-                                ? const Key('simulate_stride_banner_button')
-                                : const Key('active_run_status_pill'),
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
-                            ),
-                            onTap: isMusicPaused
-                                ? _audioEngine.resumeMusic
-                                : allowDialSimulate
-                                ? _simulateSingleStride
-                                : null,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 6,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: statusDotColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    statusText,
-                                    style: StradioTypography.microCap(
-                                      color: StradioColors.textSecondary,
-                                    ).copyWith(fontSize: 10),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                Center(child: _live(() => _buildStatusPill(s))),
                 const SizedBox(height: 12),
 
                 // 5. Frosted 3-Metric Running Bar (Distance · Pace · Steps)
@@ -1478,37 +1527,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                       horizontal: 14,
                       vertical: 14,
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _MonolithMetricItem(
-                            label: s.distanceLabel.toUpperCase(),
-                            large: roomy,
-                            value: currentDistanceKm.toStringAsFixed(2),
-                            unit: 'km',
-                          ),
-                        ),
-                        const _MetricDot(),
-                        Expanded(
-                          child: _MonolithMetricItem(
-                            valueKey: const Key('active_run_pace_value'),
-                            label: s.paceLabel.toUpperCase(),
-                            large: roomy,
-                            value: paceText,
-                            unit: '/km',
-                          ),
-                        ),
-                        const _MetricDot(),
-                        Expanded(
-                          child: _MonolithMetricItem(
-                            valueKey: const Key('active_run_step_count'),
-                            label: s.stepsLabel.toUpperCase(),
-                            large: roomy,
-                            value: _formatSteps(steps),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: _live(() => _buildMetrics(s, large: roomy)),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1592,6 +1611,10 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   }
 }
 
+class _LiveNumbers extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
 class _HeaderCompactIcon extends StatelessWidget {
   const _HeaderCompactIcon({
     required this.buttonKey,
@@ -1665,9 +1688,8 @@ class _MonolithMetricItem extends StatelessWidget {
               Text(
                 value,
                 key: valueKey,
-                style: StradioTypography.headingSmall(
-                  fontSize: large ? 26 : 24,
-                ).copyWith(letterSpacing: -0.6),
+                style: StradioTypography.headingSmall(fontSize: large ? 26 : 24)
+                    .copyWith(letterSpacing: -0.6),
               ),
               if (unit != null) ...[
                 const SizedBox(width: 3),

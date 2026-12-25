@@ -16,6 +16,7 @@ import '../../models/sound_pack.dart';
 import '../../theme/stradio_theme.dart';
 import '../../widgets/share/share_card_view.dart';
 import '../../widgets/share/share_export.dart';
+import '../../widgets/share/share_png.dart';
 import '../../widgets/share/share_template_models.dart';
 import '../../widgets/share/sticker_card_scenes.dart';
 
@@ -75,6 +76,10 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   double _scaleStartValue = 1.0;
 
   bool _busy = false;
+
+  /// True for the one frame that is copied into the file. Everything on it is
+  /// drawn anew at full quality, which is far too slow for more than one frame.
+  bool _capturing = false;
   String? _statusMessage;
   bool _statusIsError = false;
 
@@ -398,7 +403,24 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       );
     }
     // Let the editing handles disappear before the picture is taken.
+    setState(() => _capturing = true);
     await WidgetsBinding.instance.endOfFrame;
+    final Future<ui.Image> copy;
+    try {
+      copy = _copyPreview();
+    } finally {
+      // The copy holds its own frame, so the preview can be light again.
+      if (mounted) setState(() => _capturing = false);
+    }
+    final image = await copy;
+    try {
+      return await packPng(image);
+    } finally {
+      image.dispose();
+    }
+  }
+
+  Future<ui.Image> _copyPreview() {
     final boundary =
         _captureKey.currentContext?.findRenderObject()
             as RenderRepaintBoundary?;
@@ -409,13 +431,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     final targetRatio = _isTransparentExport
         ? (shareExportWidth / boundary.size.width).clamp(3.0, 6.0)
         : (1080.0 / boundary.size.width).clamp(2.5, 4.5);
-    final image = await boundary.toImage(pixelRatio: targetRatio);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    if (byteData == null) {
-      throw StateError('Could not encode PNG image.');
-    }
-    return byteData.buffer.asUint8List();
+    return boundary.toImage(pixelRatio: targetRatio);
   }
 
   Future<File> _renderExportPng() async {
@@ -813,7 +829,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
         data: _data,
         frosted: !highContrast,
         hasBackdrop: !_isTransparentExport,
-        reusePicture: !_busy,
+        reusePicture: !_capturing,
         semanticLabel: _buildShareCaption(),
       ),
     );
@@ -851,7 +867,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                   clipBehavior: Clip.none,
                   children: [
                     activeCard,
-                    if (!_busy)
+                    if (!_capturing)
                       for (final corner in const [
                         Alignment.topLeft,
                         Alignment.topRight,

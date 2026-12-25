@@ -13,7 +13,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart'
-    show LiveWidgetController, find;
+    show LiveWidgetController, TestVSync, find;
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:stradio_app/evaluation/run_metrics_calculator.dart';
 import 'package:stradio_app/models/sound_pack.dart';
@@ -24,6 +24,7 @@ import 'package:stradio_app/services/foreground_notification_service.dart';
 import 'package:stradio_app/services/preferences_service.dart';
 import 'package:stradio_app/services/recording_service.dart';
 import 'package:stradio_app/theme/stradio_theme.dart';
+import 'package:stradio_app/widgets/cadence_dial.dart';
 import 'package:stradio_app/widgets/share/rhythm_card_scenes.dart';
 import 'package:stradio_app/widgets/share/share_card_view.dart';
 import 'package:stradio_app/widgets/share/share_export.dart';
@@ -83,6 +84,72 @@ String _spread(Iterable<Duration> times) {
       'all ${(ms.reduce((a, b) => a + b)).round()} ms';
 }
 
+/// The least that any moving picture costs here, to compare with.
+Future<void> _measureSpinner() async {
+  runApp(
+    const ColoredBox(
+      color: StradioColors.warmIvory,
+      child: Center(
+        child: SizedBox.square(
+          dimension: 40,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: CircularProgressIndicator(color: StradioColors.sonicCoral),
+          ),
+        ),
+      ),
+    ),
+  );
+  await _wait(5);
+  await _measureFrames('spinner', 10);
+}
+
+/// Only the dial with its wave.
+Future<void> _measureDial() async {
+  final wave = AnimationController(
+    vsync: const TestVSync(),
+    duration: const Duration(seconds: 9),
+  );
+  runApp(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: StradioColors.warmIvory,
+        child: CadenceDial(
+          animation: wave,
+          turn: () => wave.value,
+          energy: () => (wave.value * 24) % 1,
+        ),
+      ),
+    ),
+  );
+  wave.repeat();
+  await _wait(5);
+  await _measureFrames('dial', 10);
+  wave.dispose();
+}
+
+Future<void> _measureFrames(String name, int seconds) async {
+  final frames = <ui.FrameTiming>[];
+  void collect(List<ui.FrameTiming> more) => frames.addAll(more);
+  WidgetsBinding.instance.addTimingsCallback(collect);
+  final before = _processorTime();
+  await _wait(seconds);
+  final after = _processorTime();
+  WidgetsBinding.instance.removeTimingsCallback(collect);
+  _write('$name: ${frames.length} frames in $seconds s');
+  _write('$name build: ${_spread(frames.map((f) => f.buildDuration))}');
+  _write('$name draw: ${_spread(frames.map((f) => f.rasterDuration))}');
+  final used = {
+    for (final name in after.keys) name: after[name]! - (before[name] ?? 0),
+  }..removeWhere((_, seconds) => seconds < 0.1);
+  final text = [
+    for (final MapEntry(:key, :value) in used.entries)
+      '$key ${value.toStringAsFixed(1)}',
+  ];
+  _write('$name processor seconds: ${text.join(', ')}');
+}
+
 Future<void> _measureRun() async {
   runApp(
     MaterialApp(
@@ -99,22 +166,8 @@ Future<void> _measureRun() async {
     ),
   );
   await _wait(12);
-  for (var part = 1; part <= 3; part++) {
-    final frames = <ui.FrameTiming>[];
-    void collect(List<ui.FrameTiming> more) => frames.addAll(more);
-    WidgetsBinding.instance.addTimingsCallback(collect);
-    final before = _processorTime();
-    await _wait(20);
-    final after = _processorTime();
-    WidgetsBinding.instance.removeTimingsCallback(collect);
-    _write('run $part: ${frames.length} frames in 20 s');
-    _write('run $part build: ${_spread(frames.map((f) => f.buildDuration))}');
-    _write('run $part draw: ${_spread(frames.map((f) => f.rasterDuration))}');
-    final used = {
-      for (final name in after.keys) name: after[name]! - (before[name] ?? 0),
-    }..removeWhere((_, seconds) => seconds < 0.1);
-    final all = used.values.fold(0.0, (a, b) => a + b);
-    _write('run $part processor: ${all.toStringAsFixed(1)} s $used');
+  for (var part = 1; part <= 2; part++) {
+    await _measureFrames('run $part', 20);
   }
 }
 
@@ -190,10 +243,19 @@ Future<void> _measurePhotoGlass() async {
       saved = Completer();
       final watch = Stopwatch()..start();
       await app.tap(find.byKey(const Key('share_save_gallery_button')));
-      path = await saved.future.timeout(const Duration(minutes: 2));
+      path = await saved.future.timeout(
+        const Duration(minutes: 1),
+        onTimeout: () {
+          final texts = find.byType(Text).evaluate().map((e) => e.widget);
+          _write('STUCK ${texts.map((t) => (t as Text).data).join(' | ')}');
+          return '';
+        },
+      );
+      if (path.isEmpty) break;
       times.add(watch.elapsedMilliseconds);
       await _wait(2);
     }
+    if (path.isEmpty) continue;
     final bytes = await File(path).readAsBytes();
     _write('report photo ${id.name}: $times ms, ${bytes.length ~/ 1024} KB');
     final codec = await ui.instantiateImageCodec(bytes);
@@ -207,6 +269,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await StradioPreferencesService.init();
+    await _measureSpinner();
+    await _measureDial();
     await _measureRun();
     runApp(const SizedBox());
     await _wait(3);

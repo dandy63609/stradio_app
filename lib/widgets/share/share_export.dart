@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'share_card_canvas.dart';
 import 'share_card_view.dart';
+import 'share_png.dart';
 
 /// Width in pixels of a shared run report. Wider than the 1080 pixels most apps
 /// show, so small text stays sharp after they resize the file.
@@ -52,10 +53,11 @@ Future<Uint8List> renderSharePng(
   for (final source in images) {
     source?.dispose();
   }
-  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-  image.dispose();
-  if (bytes == null) throw StateError('Could not encode PNG image.');
-  return bytes.buffer.asUint8List();
+  try {
+    return await packPng(image);
+  } finally {
+    image.dispose();
+  }
 }
 
 /// The decoded picture, or null when it cannot be loaded.

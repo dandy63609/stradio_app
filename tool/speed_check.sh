@@ -15,5 +15,5 @@ for apk in "$@"; do
     sleep 4
     if adb logcat -d -s flutter:I | grep -qE 'SPEED (DONE|ERROR)'; then break; fi
   done
-  adb logcat -d -s flutter:I | grep -o 'SPEED .*' || adb logcat -d | tail -40
+  adb logcat -d -s flutter:I | cut -c34- | cut -c-400
 done

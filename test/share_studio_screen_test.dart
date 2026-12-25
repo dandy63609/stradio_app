@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:stradio_app/theme/stradio_theme.dart';
 import 'package:stradio_app/widgets/share/rhythm_card_scenes.dart';
 import 'package:stradio_app/widgets/share/share_card_view.dart';
 import 'package:stradio_app/widgets/share/share_export.dart';
+import 'package:stradio_app/widgets/share/share_png.dart';
 import 'package:stradio_app/widgets/share/share_template_models.dart';
 import 'package:stradio_app/widgets/share/sticker_card_scenes.dart';
 
@@ -58,6 +60,37 @@ const _emptyMetrics = RunSummaryMetrics(
 );
 
 void main() {
+  testWidgets('A packed picture has exactly the same pixels', (tester) async {
+    for (final transparent in [false, true]) {
+      const width = 61;
+      const height = 47;
+      final random = math.Random(7);
+      final pixels = Uint8List(width * height * 4);
+      for (var i = 0; i < pixels.length; i += 4) {
+        final smooth = (i ~/ 4 % width) * 4;
+        pixels[i] = smooth;
+        pixels[i + 1] = 255 - smooth;
+        pixels[i + 2] = random.nextInt(256);
+        // Fully clear pixels have no colour to compare.
+        pixels[i + 3] = transparent && i % 12 == 0 ? 0 : 255;
+        if (pixels[i + 3] == 0) pixels.fillRange(i, i + 3, 0);
+      }
+      await tester.runAsync(() async {
+        final codec = await ui.instantiateImageCodec(
+          encodePng(pixels, width, height),
+        );
+        final image = (await codec.getNextFrame()).image;
+        expect((image.width, image.height), (width, height));
+        final read = await image.toByteData();
+        expect(read!.buffer.asUint8List(), pixels);
+        // The same way as a report: from a picture through the packer.
+        final again = await ui.instantiateImageCodec(await packPng(image));
+        final copy = (await again.getNextFrame()).image;
+        expect((await copy.toByteData())!.buffer.asUint8List(), pixels);
+      });
+    }
+  });
+
   group('Photo Glass material', () {
     for (final template in PhotoGlassTemplateId.values) {
       testWidgets('${template.name} frosts a photo, and fills in without one', (
