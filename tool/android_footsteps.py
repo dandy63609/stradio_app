@@ -18,6 +18,8 @@ time.sleep(0.5)
 print(console.recv(4096).decode(errors="replace"), flush=True)
 console.setblocking(False)
 
+sent = 0
+since = time.time()
 while True:
     push = max(0.0, math.sin(time.time() * 160 / 60 * 2 * math.pi))
     line = f"sensor set acceleration 0.3:0.2:{9.81 + 9 * push * push:.2f}\n"
@@ -28,4 +30,9 @@ while True:
         console.recv(65536)
     except BlockingIOError:
         pass
+    sent += 1
+    if time.time() - since >= 10:
+        print(f"{time.strftime('%H:%M:%S')} {sent / 10:.0f} movements per second", flush=True)
+        sent = 0
+        since = time.time()
     time.sleep(0.02)

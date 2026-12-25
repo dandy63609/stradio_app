@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart'
     show Finder, LiveWidgetController, find;
 import 'package:path_provider/path_provider.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:stradio_app/l10n/stradio_strings.dart';
 import 'package:stradio_app/main.dart';
 import 'package:stradio_app/services/foreground_notification_service.dart';
@@ -27,6 +28,20 @@ void _write(String line) => _log.writeAsStringSync(
   mode: FileMode.append,
   flush: true,
 );
+
+// What the motion sensor reported since the last line in the log.
+int _readings = 0;
+double _lowest = double.infinity;
+double _highest = double.negativeInfinity;
+
+void _watchSensor() {
+  accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
+      .listen((event) {
+        _readings++;
+        if (event.z < _lowest) _lowest = event.z;
+        if (event.z > _highest) _highest = event.z;
+      });
+}
 
 /// The app's own notification, plus a note of the step count.
 class _WatchedNotification extends FlutterForegroundNotificationService {
@@ -51,8 +66,12 @@ class _WatchedNotification extends FlutterForegroundNotificationService {
       _write(
         'RUN $second s, $steps steps, ${isRunning ? 'running' : 'paused'}, '
         '${WidgetsBinding.instance.lifecycleState?.name}, '
-        'music ${isMusicOn ? 'on' : 'off'}',
+        'music ${isMusicOn ? 'on' : 'off'}, $_readings readings '
+        '${_lowest.toStringAsFixed(1)} to ${_highest.toStringAsFixed(1)}',
       );
+      _readings = 0;
+      _lowest = double.infinity;
+      _highest = double.negativeInfinity;
     }
     return super.updateWorkoutService(
       steps: steps,
@@ -110,6 +129,7 @@ Future<void> _startRun() async {
     const Duration(milliseconds: 600),
   );
   await _until('run', () => _isShown(_key('hold_to_end_run_button')));
+  _watchSensor();
 }
 
 Future<void> _saveReport() async {

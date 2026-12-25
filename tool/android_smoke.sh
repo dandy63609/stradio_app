@@ -13,6 +13,9 @@ SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 SMOKE="smoke/android-$SDK"
 mkdir -p "$SMOKE"
 
+# The emulator itself can stop. Nothing may wait for it forever.
+adb() { timeout 90 adb "$@"; }
+
 adb root >/dev/null
 sleep 3
 adb wait-for-device
@@ -34,11 +37,15 @@ last_run() { read_log | grep ' RUN ' | tail -1; }
 steps() { last_run | sed -E 's/.* ([0-9]+) steps.*/\1/'; }
 seconds() { last_run | sed -E 's/.* RUN ([0-9]+) s.*/\1/'; }
 fail() { echo "FAILED: $1"; picture failed; exit 1; }
+# Goes on with the other situations, so that one start shows all problems.
+PROBLEMS=0
+problem() { echo "PROBLEM: $1"; PROBLEMS=$((PROBLEMS + 1)); picture "problem-$PROBLEMS"; }
 finish() {
   kill "$FEET" 2>/dev/null || true
   read_log > "$SMOKE/smoke.log" || true
   adb logcat -d > "$SMOKE/logcat.txt" || true
   cat "$SMOKE/smoke.log"
+  tail -3 "$SMOKE/footsteps.log" || true
   grep -E "FATAL EXCEPTION|ANR in|ForegroundService.*(Exception|Error)" -A8 "$SMOKE/logcat.txt" | head -60 || true
 }
 trap finish EXIT
@@ -59,14 +66,14 @@ expect_state() {
     if last_run | grep -q "$1"; then echo "OK: $2"; return 0; fi
     sleep 1
   done
-  fail "$2"
+  problem "$2"
 }
 # Steps must go on. 160 steps per minute, so 40 seconds are about 107.
 expect_steps() {
   local before after
   before="$(steps)"; sleep "$2"; after="$(steps)"
   echo "$1: $before -> $after steps in $2 s"
-  (( after - before >= $2 )) || fail "$1: steps were lost."
+  (( after - before >= $2 )) || problem "$1: steps were lost."
 }
 press() {
   adb shell cmd statusbar expand-notifications; sleep 3
@@ -108,6 +115,7 @@ adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
 adb emu gsm call 5551234; sleep 4
 adb emu gsm accept 5551234; expect_state 'music off' "A call pauses the music"
 expect_steps "During a call" 20
+picture call
 adb emu gsm cancel 5551234; expect_state 'music on' "The music returns after the call"
 
 adb shell am start -n com.stradio.otherapp/.OtherApp >/dev/null
@@ -120,7 +128,7 @@ BEFORE="$(seconds)"
 adb shell kill -STOP "$PID"; sleep 25; adb shell kill -CONT "$PID"; sleep 6
 AFTER="$(seconds)"
 echo "Run time around 25 seconds of sleep: $BEFORE s -> $AFTER s"
-(( AFTER - BEFORE <= 12 )) || fail "Sleep was counted as running."
+(( AFTER - BEFORE <= 12 )) || problem "Sleep was counted as running."
 expect_steps "After the sleep" 20
 
 adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY >/dev/null 2>&1 || true
@@ -132,8 +140,8 @@ wait_for 'SHOW summary'; sleep 1; picture summary
 wait_for 'SHOW save'; sleep 1; picture save
 wait_for ' DONE 1'
 adb shell content query --uri content://media/external/images/media --projection _display_name | grep -i stradio \
-  || fail "The report is not in the gallery."
-adb shell dumpsys activity services $APP | grep -q ForegroundService && fail "The notification stayed after the run."
+  || problem "The report is not in the gallery."
+adb shell dumpsys activity services $APP | grep -q ForegroundService && problem "The notification stayed after the run."
 
 echo "== Swiped away in the middle of a run, dark and with large text"
 adb shell am force-stop $APP
@@ -146,9 +154,9 @@ adb shell am stack remove "$TASK" || adb shell am task remove "$TASK" || true
 sleep 15
 if adb shell dumpsys activity services $APP | grep -q ForegroundService; then
   adb shell cmd statusbar expand-notifications; sleep 2
-  fail "The notification stays after the app was swiped away."
+  problem "The notification stays after the app was swiped away."
 fi
-adb shell dumpsys power | grep -q 'ForegroundService:WakeLock' && fail "The phone is kept awake."
+adb shell dumpsys power | grep -q 'ForegroundService:WakeLock' && problem "The phone is kept awake."
 echo "OK: Swiping the app away leaves nothing behind"
 
 echo "== Update"
@@ -159,7 +167,8 @@ wait_for 'SHOW recovery'; sleep 1; picture recovery
 wait_for 'SHOW recovered'; sleep 1; picture recovered
 wait_for 'SHOW battery_tip'; sleep 1; picture battery_tip
 wait_for 'SHOW settings'; sleep 1; picture settings
-adb shell dumpsys activity activities | grep -iE 'resumed' | grep -qi settings || fail "The phone settings did not open."
+adb shell dumpsys activity activities | grep -iE 'resumed' | grep -qi settings || problem "The phone settings did not open."
 wait_for ' DONE 3'
 read_log | grep ' ERROR ' && exit 1
+(( PROBLEMS == 0 )) || { echo "FAILED: $PROBLEMS problems on Android API $SDK."; exit 1; }
 echo "All situations passed on Android API $SDK."
