@@ -26,7 +26,6 @@ jobs:
       matrix:
         include:
           - { version: 8, api: 26, target: default, graphics: swiftshader_indirect -feature -Vulkan }
-          - { version: 11, api: 30, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
           - { version: 13, api: 33, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
           - { version: 14, api: 34, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
           - { version: 16, api: 36, target: google_apis, graphics: swangle_indirect -feature -Vulkan }

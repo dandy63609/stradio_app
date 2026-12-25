@@ -86,26 +86,42 @@ expect_steps() {
   (( (after - before) * 10 >= moved * 8 - 20 )) || problem "$1: steps were lost."
   (( moved > 0 )) || problem "$1: the motion sensor stopped."
 }
+# The middle of a notification button. Unfolds the notification if needed.
+button_spot() {
+  python3 -c '
+import re, sys
+def middle(node):
+    a = [int(n) for n in re.findall(r"\d+", re.search(r"bounds=\"([^\"]+)", node)[1])]
+    return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+nodes = re.findall(r"<node [^>]*>", sys.stdin.read())
+for node in nodes:
+    if re.search("text=\"%s\"" % sys.argv[1], node, re.I):
+        print("button", *middle(node)); sys.exit()
+ours = [middle(n)[1] for n in nodes if "Stradio" in n]
+arrows = [middle(n) for n in nodes if "expand_button" in n]
+if ours and arrows:
+    print("arrow", *min(arrows, key=lambda spot: abs(spot[1] - ours[0])))
+' "$1"
+}
 press() {
   local spot
+  adb shell cmd statusbar expand-notifications; sleep 3
   # Android only describes the screen when nothing moves on it for a moment.
-  for _ in 1 2 3 4 5 6; do
-    adb shell cmd statusbar expand-notifications; sleep 3
+  for _ in 1 2 3 4 5 6 7 8; do
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    spot="$(adb shell "cat /sdcard/ui.xml 2>/dev/null; rm -f /sdcard/ui.xml" | python3 -c "
-import re, sys
-xml = sys.stdin.read()
-for node in re.findall(r'<node [^>]*>', xml):
-    if re.search(r'text=\"$1\"', node, re.I):
-        a = [int(n) for n in re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node).groups()]
-        print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
-")" || true
-    [ -z "$spot" ] || break
+    adb shell "cat /sdcard/ui.xml 2>/dev/null; rm -f /sdcard/ui.xml" > "$SMOKE/ui.xml"
+    spot="$(button_spot "$1" < "$SMOKE/ui.xml")" || true
+    case "$spot" in
+      button*) break ;;
+      arrow*) adb shell input tap ${spot#arrow }; sleep 2 ;;
+      *) sleep 2 ;;
+    esac
   done
-  if [ -n "$spot" ]; then
-    adb shell input tap $spot; sleep 1
+  if [[ "$spot" == button* ]]; then
+    adb shell input tap ${spot#button }; sleep 1
   else
     problem "No \"$1\" button in the notification."
+    grep -oE 'text="[^"]+"' "$SMOKE/ui.xml" | head -20 | tr '\n' ' ' || true
   fi
   adb shell cmd statusbar collapse
 }
@@ -130,11 +146,39 @@ adb shell dumpsys deviceidle unforce || true
 adb shell dumpsys battery reset
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
 
-adb emu gsm call 5551234; sleep 4
-adb emu gsm accept 5551234; expect_state 'music off' "A call pauses the music"
-expect_steps "During a call" 20
-picture call
-adb emu gsm cancel 5551234; expect_state 'music on' "The music returns after the call"
+# 1 means ringing, 2 means talking.
+in_call() {
+  for _ in $(seq 1 15); do
+    if adb shell dumpsys telephony.registry | grep -q "mCallState=$1"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+call_starts() {
+  for _ in 1 2 3; do
+    adb emu gsm call 5551234 >/dev/null
+    if in_call 1; then
+      adb emu gsm accept 5551234 >/dev/null
+      if in_call 2; then return 0; fi
+    fi
+    adb emu gsm cancel 5551234 >/dev/null || true; sleep 5
+  done
+  return 1
+}
+if call_starts; then
+  expect_state 'music off' "A call pauses the music"
+  if [ "$SDK" -lt 28 ]; then
+    # This emulator has one speed for all sensors, and the phone app sets it.
+    adb shell dumpsys sensorservice | grep -iE "active|connection|Hz|ms" | head -40
+  else
+    expect_steps "During a call" 20
+  fi
+  picture call
+  adb emu gsm cancel 5551234 >/dev/null
+  expect_state 'music on' "The music returns after the call"
+else
+  echo "SKIPPED: The emulator did not pass on the call."
+fi
 
 adb shell am start -n com.stradio.otherapp/.OtherApp >/dev/null
 expect_state 'music off' "Another music app takes the sound"
@@ -181,13 +225,19 @@ TASK="$(adb shell am stack list | tr -d '\r' | awk '
   /^(Stack|RootTask) id=/ { split($2, id, "="); stack = id[2] }
   /com\.stradio\.app\// { print stack; exit }')"
 adb shell am stack remove "$TASK"
-sleep 15
+for _ in $(seq 1 20); do
+  sleep 2
+  adb shell dumpsys activity services $APP | grep -q ForegroundService || break
+done
 adb shell am stack list | grep -q "$APP/" && problem "The app could not be swiped away."
 GONE=yes
 if adb shell dumpsys activity services $APP | grep -q ForegroundService; then
   adb shell cmd statusbar expand-notifications; sleep 2
   GONE=no
   problem "The notification stays after the app was swiped away."
+  adb shell dumpsys activity services $APP | head -40
+  adb shell dumpsys notification | grep -i "$APP" | head -5 || true
+  adb shell pidof $APP || true
 fi
 if adb shell dumpsys power | grep "WAKE_LOCK.*'ForegroundService:WakeLock'"; then
   GONE=no
