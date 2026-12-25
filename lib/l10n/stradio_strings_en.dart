@@ -210,7 +210,7 @@ class StradioStringsEn extends StradioStrings {
   String syncPercentLabel(int percent) => '$percent% sync';
 
   @override
-  String get exportIgStoryAction => 'Export Story';
+  String get exportIgStoryAction => 'Share this run';
 
   @override
   String get startNewRunAction => 'Start new run';

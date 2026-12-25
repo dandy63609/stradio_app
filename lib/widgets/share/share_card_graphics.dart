@@ -15,8 +15,6 @@ const Color _shade = Color(0xFF2B2348);
 
 /// Detailed graphics of the Cadence Summary page. Everything is drawn as
 /// shapes, so it stays sharp at any size.
-///
-/// `dark` picks the version for dark cards.
 extension ShareCardGraphics on ShareCardCanvas {
   RRect _round(double x, double y, double w, double h, double r) =>
       RRect.fromRectAndRadius(
@@ -27,12 +25,10 @@ extension ShareCardGraphics on ShareCardCanvas {
   Shader _sweep(Rect r, List<Color> colors, List<double> stops) =>
       ui.Gradient.linear(r.topLeft, r.bottomRight, colors, stops);
 
-  Color _on(bool dark, double alpha) =>
-      (dark ? Colors.white : _shade).withValues(alpha: alpha);
-
   // --- Surfaces ---
 
-  /// A box on a card or page: clean fill, sharp rim, small tinted shadow.
+  /// A box on the page: clean fill, sharp rim, small tinted shadow. `dark` is
+  /// for boxes on a dark button.
   void tile(
     double x,
     double y,
@@ -106,41 +102,6 @@ extension ShareCardGraphics on ShareCardCanvas {
     );
   }
 
-  /// Hairline that fades out at both ends.
-  void rule(
-    double x,
-    double y,
-    double length, {
-    required bool dark,
-    bool vertical = false,
-  }) {
-    final rect = vertical
-        ? Rect.fromLTWH(x, y, 1, length)
-        : Rect.fromLTWH(x, y, length, 1);
-    final strong = _on(dark, dark ? 0.22 : 0.16);
-    final none = _on(dark, 0);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          rect.topLeft,
-          vertical ? rect.bottomLeft : rect.topRight,
-          [none, strong, strong, none],
-          const [0, 0.18, 0.82, 1],
-        ),
-    );
-  }
-
-  void dot(double cx, double cy, double radius, Color color) {
-    canvas
-      ..drawCircle(
-        Offset(cx, cy),
-        radius + 2.4,
-        Paint()..color = color.withValues(alpha: 0.24),
-      )
-      ..drawCircle(Offset(cx, cy), radius, Paint()..color = color);
-  }
-
   // --- Text ---
 
   /// One line of text that needs no measured width.
@@ -169,7 +130,8 @@ extension ShareCardGraphics on ShareCardCanvas {
     maxWidth: maxWidth,
   );
 
-  /// A number with its unit, placed as one group. [align] as in [text].
+  /// A number in Sora with its unit in Inter, placed as one group. [align] as
+  /// in [text]. Shrinks when it would be wider than [maxWidth].
   void metric(
     String value,
     String unit,
@@ -178,86 +140,65 @@ extension ShareCardGraphics on ShareCardCanvas {
     required double size,
     required Color color,
     required Color unitColor,
-    double? unitSize,
+    double unitSize = 13,
+    double gap = 3,
     int weight = 600,
     double align = 0,
+    double? maxWidth,
   }) {
-    TextSpan span(String text, double fontSize, int w, Color c, double space) =>
-        TextSpan(
-          text: text,
-          style: TextStyle(
-            fontFamily: 'Sora',
-            fontSize: fontSize,
-            fontWeight: FontWeight.values[w ~/ 100 - 1],
-            letterSpacing: space,
-            height: 1,
-            color: c,
-          ),
-        );
-    final painter = TextPainter(
+    TextPainter line(
+      String text,
+      String font,
+      double fontSize,
+      int w,
+      Color c,
+      double spacing,
+    ) => TextPainter(
       textDirection: TextDirection.ltr,
       text: TextSpan(
-        children: [
-          span(value, size, weight, color, size * -0.035),
-          if (unit.isNotEmpty)
-            span(
-              size > 40 ? ' $unit' : ' $unit',
-              unitSize ?? size * 0.55,
-              500,
-              unitColor,
-              0,
-            ),
-        ],
+        text: text,
+        style: TextStyle(
+          fontFamily: font,
+          fontSize: fontSize,
+          fontWeight: FontWeight.values[w ~/ 100 - 1],
+          letterSpacing: spacing,
+          height: 1,
+          color: c,
+        ),
       ),
     )..layout();
-    painter
+
+    void place(TextPainter painter, double left) => painter
       ..paint(
         canvas,
         Offset(
-          x - painter.width * align,
-          baseline -
-              painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+          left,
+          -painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
         ),
       )
       ..dispose();
-  }
 
-  /// Rounded tag that grows with its text. [align] picks which point of the
-  /// tag [x] refers to. [mark] draws a small sign centred at the given point.
-  void pill(
-    String value,
-    double x,
-    double y, {
-    required bool dark,
-    double height = 28,
-    double size = 11,
-    int weight = 600,
-    double align = 0.5,
-    double spacing = 0.2,
-    Color? color,
-    void Function(double cx, double cy)? mark,
-  }) {
-    final textWidth = measure(value, size, weight, spacing);
-    final lead = mark == null ? 0.0 : 16.0;
-    final width = textWidth + lead + height * 0.86;
-    final left = x - width * align;
-    tile(left, y, width, height, height / 2, dark: dark);
-    mark?.call(left + height * 0.43 + 5, y + height / 2);
-    label(
-      value,
-      left + height * 0.43 + lead,
-      y + height / 2 + size * 0.36,
-      size: size,
-      weight: weight,
-      spacing: spacing,
-      color: color ?? (dark ? Colors.white : cardInk),
-    );
+    final number = line(value, 'Sora', size, weight, color, size * -0.035);
+    final suffix = unit.isEmpty
+        ? null
+        : line(unit, 'Inter', unitSize, 500, unitColor, 0);
+    final numberWidth = number.width;
+    final width = numberWidth + (suffix == null ? 0.0 : gap + suffix.width);
+    final left = -width * align;
+
+    canvas
+      ..save()
+      ..translate(x, baseline);
+    if (maxWidth != null && width > maxWidth) canvas.scale(maxWidth / width);
+    place(number, left);
+    if (suffix != null) place(suffix, left + numberWidth + gap);
+    canvas.restore();
   }
 
   // --- Cadence chart ---
 
-  /// Cadence over the run. The tinted band is the lock zone, the dashed line
-  /// the average, and the number marks the fastest part.
+  /// Cadence over the run. The tinted band is the lock zone and the number
+  /// marks the fastest part.
   void cadenceChart(
     ShareCardData d, {
     required int count,
@@ -266,22 +207,11 @@ extension ShareCardGraphics on ShareCardCanvas {
     required double top,
     required double bottom,
     required double barWidth,
-    required bool dark,
+    required double labelSize,
   }) {
     final chart = d.chart(count);
     final height = bottom - top;
     double yOf(double level) => bottom - height * (0.2 + 0.8 * level);
-
-    // Scale lines.
-    for (var i = 0; i < 4; i++) {
-      final y = top + height * i / 4;
-      for (var x = left; x < right; x += 5) {
-        canvas.drawRect(
-          Rect.fromLTWH(x, y, 1.6, 0.8),
-          Paint()..color = _on(dark, dark ? 0.17 : 0.15),
-        );
-      }
-    }
 
     final zone = chart.zone;
     if (zone != null) {
@@ -295,8 +225,8 @@ extension ShareCardGraphics on ShareCardCanvas {
         RRect.fromRectAndRadius(band, const Radius.circular(5)),
         Paint()
           ..shader = ui.Gradient.linear(band.centerLeft, band.centerRight, [
-            cardCoral.withValues(alpha: dark ? 0.20 : 0.15),
-            cardViolet.withValues(alpha: dark ? 0.16 : 0.15),
+            cardCoral.withValues(alpha: 0.15),
+            cardViolet.withValues(alpha: 0.15),
           ]),
       );
     }
@@ -307,12 +237,15 @@ extension ShareCardGraphics on ShareCardCanvas {
       if (chart.bars[i].level > chart.bars[peak].level) peak = i;
     }
 
-    // Slots at full height; they also show when a run has no steps.
-    for (var i = 0; i < count; i++) {
-      canvas.drawRRect(
-        _round(left + i * step, top, barWidth, height, barWidth / 2),
-        Paint()..color = _on(dark, dark ? 0.06 : 0.05),
-      );
+    if (chart.bars.isEmpty) {
+      // Empty slots for a run without steps.
+      for (var i = 0; i < count; i++) {
+        canvas.drawRRect(
+          _round(left + i * step, top, barWidth, height, barWidth / 2),
+          Paint()..color = _shade.withValues(alpha: 0.05),
+        );
+      }
+      return;
     }
 
     for (var i = 0; i < chart.bars.length; i++) {
@@ -326,7 +259,7 @@ extension ShareCardGraphics on ShareCardCanvas {
           ..shader = ui.Gradient.linear(
             Offset(x, y),
             Offset(x, bottom),
-            _barColors(rank, dark),
+            _barColors(rank),
             const [0, 0.35, 1],
           ),
       );
@@ -343,102 +276,40 @@ extension ShareCardGraphics on ShareCardCanvas {
           Paint()..color = Colors.white.withValues(alpha: 0.42),
         );
       }
-      // Tick under each part, longer at every third.
-      canvas.drawRect(
-        Rect.fromLTWH(
-          x + barWidth / 2 - 0.4,
-          bottom + 4,
-          0.8,
-          i % 3 == 0 ? 5 : 2.5,
-        ),
-        Paint()..color = _on(dark, i % 3 == 0 ? 0.45 : 0.25),
-      );
     }
 
-    final average = chart.average;
-    if (average != null) {
-      final y = yOf(average);
-      for (var x = left - 4; x < right + 4; x += 7) {
-        canvas.drawRect(
-          Rect.fromLTWH(x, y - 0.5, math.min(4, right + 4 - x), 1),
-          Paint()
-            ..color = (dark ? Colors.white : cardInk).withValues(alpha: 0.6),
-        );
-      }
-      label(
-        'avg',
-        right + 6,
-        y + 2.8,
-        size: 8,
-        weight: 600,
-        color: dark ? const Color(0xCCFFFFFF) : cardInk,
-      );
-    }
-
-    if (chart.bars.isNotEmpty && zone != null) {
-      final x = left + peak * step + barWidth / 2;
-      final y = yOf(chart.bars[peak].level);
-      final sign = Path()
-        ..moveTo(x - 3, y - 7.5)
-        ..lineTo(x + 3, y - 7.5)
-        ..lineTo(x, y - 3.8)
-        ..close();
-      final color = dark ? cardCoral : const Color(0xFFB53D28);
-      canvas.drawPath(sign, Paint()..color = color);
-      label(d.peak, x, y - 11, size: 10, weight: 600, align: 0.5, color: color);
-    }
+    label(
+      d.peak,
+      left + peak * step + barWidth / 2,
+      yOf(chart.bars[peak].level) - 8,
+      size: labelSize,
+      weight: 600,
+      align: 0.5,
+      color: const Color(0xFFB53D28),
+    );
   }
 
-  List<Color> _barColors(double rank, bool dark) => rank >= 0.74
+  List<Color> _barColors(double rank) => rank >= 0.74
       ? const [Color(0xFFFF9C87), cardCoral, Color(0xFFEE5A42)]
       : rank >= 0.42
       ? const [Color(0xFFCDBFF2), cardViolet, Color(0xFF8C76CB)]
       : rank >= 0.15
-      ? (dark
-            ? const [Color(0xFF97A2F0), Color(0xFF6F7BD8), Color(0xFF515CB4)]
-            : const [Color(0xFF7D89D6), Color(0xFF515CAF), cardPlum])
-      : (dark
-            ? const [Color(0x8CFFFFFF), Color(0x66FFFFFF), Color(0x40FFFFFF)]
-            : const [Color(0xFFD9D0C6), Color(0xFFCBC0B4), Color(0xFFBDB0A4)]);
+      ? const [Color(0xFF7D89D6), Color(0xFF515CAF), cardPlum]
+      : const [Color(0xFFD9D0C6), Color(0xFFCBC0B4), Color(0xFFBDB0A4)];
 
   // --- Rings ---
 
-  /// Ring that fills clockwise from the top, with tick marks around it.
+  /// Ring that fills clockwise from the top.
   void progressRing(
     double cx,
     double cy, {
     required double radius,
     required double width,
-    required double tickRadius,
-    required double tickLength,
-    required int ticks,
     required double progress,
-    required bool dark,
   }) {
     final center = Offset(cx, cy);
     const top = -math.pi / 2;
     final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
-
-    for (var i = 0; i < ticks; i++) {
-      final angle = top + 2 * math.pi * i / ticks;
-      final major = i % (ticks ~/ 12) == 0;
-      final reached = i / ticks <= progress && progress > 0;
-      final direction = Offset(math.cos(angle), math.sin(angle));
-      canvas.drawLine(
-        center + direction * tickRadius,
-        center + direction * (tickRadius + tickLength * (major ? 1 : 0.55)),
-        Paint()
-          ..strokeWidth = major ? 1.4 : 0.9
-          ..strokeCap = StrokeCap.round
-          ..color = reached
-              ? Color.lerp(
-                  cardCoral,
-                  cardViolet,
-                  i / ticks,
-                )!.withValues(alpha: major ? 1 : 0.62)
-              : _on(dark, major ? 0.4 : 0.2),
-      );
-    }
 
     final circle = Rect.fromCircle(center: center, radius: radius);
     canvas.drawCircle(
@@ -447,7 +318,7 @@ extension ShareCardGraphics on ShareCardCanvas {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = width
-        ..color = _on(dark, dark ? 0.10 : 0.09),
+        ..color = _shade.withValues(alpha: 0.09),
     );
     for (final edge in [-0.5, 0.5]) {
       canvas.drawCircle(
@@ -456,7 +327,7 @@ extension ShareCardGraphics on ShareCardCanvas {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.6
-          ..color = _on(dark, dark ? 0.24 : 0.14),
+          ..color = _shade.withValues(alpha: 0.14),
       );
     }
     if (sweep <= 0) return;
@@ -484,20 +355,6 @@ extension ShareCardGraphics on ShareCardCanvas {
           stops: const [0, 0.25, 0.5, 0.75, 1],
         ).createShader(circle),
     );
-    // Light on the upper side of the ring.
-    if (width >= 5) {
-      canvas.drawArc(
-        circle.inflate(width * 0.26),
-        top,
-        sweep,
-        false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width * 0.13
-          ..strokeCap = StrokeCap.round
-          ..color = Colors.white.withValues(alpha: 0.42),
-      );
-    }
     final end =
         center + Offset(math.cos(top + sweep), math.sin(top + sweep)) * radius;
     canvas
@@ -676,30 +533,5 @@ extension ShareCardGraphics on ShareCardCanvas {
           ..strokeWidth = 0.6
           ..color = _shade.withValues(alpha: 0.35),
       );
-  }
-
-  /// Slim progress line used at the bottom of a tile.
-  void miniBar(
-    double x,
-    double y,
-    double width,
-    double progress, {
-    required bool dark,
-  }) {
-    canvas.drawRRect(
-      _round(x, y, width, 4, 2),
-      Paint()..color = _on(dark, dark ? 0.16 : 0.10),
-    );
-    final filled = width * progress.clamp(0.0, 1.0);
-    if (filled < 4) return;
-    canvas.drawRRect(
-      _round(x, y, filled, 4, 2),
-      Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(x, y),
-          Offset(x + width, y),
-          const [cardCoral, cardViolet],
-        ),
-    );
   }
 }

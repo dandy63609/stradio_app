@@ -632,25 +632,6 @@ class ShareCardCanvas {
     painter.dispose();
   }
 
-  /// Width of one line of Inter text.
-  double measure(String value, double size, int weight, double spacing) {
-    final painter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: value,
-        style: TextStyle(
-          fontFamily: 'Inter',
-          fontSize: size,
-          fontWeight: FontWeight.values[weight ~/ 100 - 1],
-          letterSpacing: spacing,
-        ),
-      ),
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
-
   /// Text running bottom to top, used for the Topo Shard side watermark.
   void verticalText(
     String value,

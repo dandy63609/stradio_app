@@ -209,7 +209,7 @@ class StradioStringsId extends StradioStrings {
   String syncPercentLabel(int percent) => '$percent% sinkron';
 
   @override
-  String get exportIgStoryAction => 'Ekspor Story';
+  String get exportIgStoryAction => 'Bagikan lari ini';
 
   @override
   String get startNewRunAction => 'Mulai lari baru';

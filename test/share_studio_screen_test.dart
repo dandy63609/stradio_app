@@ -186,7 +186,7 @@ void main() {
         expect(data.sync, '94%');
         expect(data.duration, _sampleMetrics.formattedDuration);
         expect(data.peak, '162');
-        expect(data.minimum, '118');
+        expect(data.rhythmLine, contains('varied by ±'));
         expect(data.bars(9), hasLength(9));
       });
 
@@ -196,10 +196,10 @@ void main() {
         final empty = dataFor(_emptyMetrics);
         expect(empty.spm, '--');
         expect(empty.peak, '--');
-        expect(empty.consistency, '--');
         expect(empty.syncFraction, 0);
         expect(empty.bars(9), isEmpty);
-        expect(empty.grooveLine, 'No steps recorded');
+        expect(empty.rhythmLine, 'No steps recorded');
+        expect(empty.stepsLine, '0 steps');
       });
 
       test('Run reports print the distance and splits honestly', () {

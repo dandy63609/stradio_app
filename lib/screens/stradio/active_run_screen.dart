@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,10 +17,10 @@ import '../../services/recording_repository.dart';
 import '../../services/recording_service.dart';
 import '../../services/run_clock.dart';
 import '../../theme/stradio_theme.dart';
+import '../../widgets/cadence_dial.dart';
 import '../../widgets/glass_action_track.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/sensor_calibration_sheet.dart';
-import '../../widgets/sonic_ribbon_painter.dart';
 import '../../widgets/stradio_loading.dart';
 import 'post_run_summary_screen.dart';
 import 'run_recovery.dart';
@@ -39,7 +38,7 @@ enum _LeaveChoice { keepRunning, finish, discard }
 /// [StradioAudioEngine], Pocket Mode [ForegroundNotificationService], and
 /// crash-recovery session cache behind the Daylight Instrument UI:
 /// - Dual-tone stacked header (`Stride` / `Rhythm`) + sensor calibration button
-/// - 256px Circular Acoustic Dial
+/// - [CadenceDial]: 256px compass rings with a wave that answers each step
 /// - 2 borderless tabular metrics (`Steps`, `Cadence`) directly on Warm Ivory
 /// - [GlassSurface] metric bar + [GlassActionTrack] dock with 6-pack hot-swap,
 ///   Midnight pause/resume pill, and `Hold 1.5s to end` progress ring.
@@ -1097,6 +1096,14 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     final isMusicPaused = isRunning && _audioEngine.isMusicInterrupted;
     final allowDialSimulate = isSensorError || _isDeveloperMode;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final screen = MediaQuery.sizeOf(context);
+    // Small phones, split screen and large text keep a tighter layout.
+    final roomy =
+        screen.width >= 360 &&
+        screen.height >= 700 &&
+        MediaQuery.textScalerOf(context).scale(1) <= 1.05;
+    // While steps come in, the number and the wave already say so.
+    final hideStatusPill = isRunning && hasCadence && !isMusicPaused;
 
     final currentDistanceKm = _distanceEstimator.distanceKm;
     final speedKmh = RunMetricsCalculator.estimateSpeedKmh(
@@ -1162,21 +1169,29 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
               children: [
                 // 1. Minimal Active Header (Foto 4): Stradio left | LIVE pill + compact Sound Pack & Pause right
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  padding: roomy
+                      ? const EdgeInsets.fromLTRB(20, 10, 20, 0)
+                      : const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: Row(
                     children: [
                       Image.asset(
                         'assets/images/stradio-logo.png',
-                        width: 20,
-                        height: 10,
-                        cacheHeight: 48,
+                        width: roomy ? 28 : 20,
+                        height: roomy ? 22 : 10,
+                        cacheHeight: 72,
                         fit: BoxFit.contain,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                       const SizedBox(width: 6),
                       Text(
                         'Stradio',
-                        style: StradioTypography.headingSmall(fontSize: 16),
+                        style: StradioTypography.headingSmall(
+                          fontSize: !roomy
+                              ? 16
+                              : screen.width >= 390
+                              ? 20
+                              : 18,
+                        ),
                       ),
                       const SizedBox(width: 8),
 
@@ -1215,8 +1230,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                                   children: [
                                     Container(
                                       key: const Key('status_indicator_dot'),
-                                      width: 6,
-                                      height: 6,
+                                      width: roomy ? 8 : 6,
+                                      height: roomy ? 8 : 6,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         color: isRunning
@@ -1234,7 +1249,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                                         overflow: TextOverflow.ellipsis,
                                         style: StradioTypography.microCap(
                                           color: StradioColors.textPrimary,
-                                        ).copyWith(fontSize: 9.5),
+                                        ).copyWith(fontSize: roomy ? 10.5 : 9.5),
                                       ),
                                     ),
                                   ],
@@ -1283,12 +1298,17 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                           style: StradioTypography.metricHero(fontSize: 72)
                               .copyWith(letterSpacing: -3.6),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Text(
                           'SPM',
-                          style: StradioTypography.pillBadge(
-                            color: StradioColors.textSecondary,
-                          ),
+                          style:
+                              StradioTypography.pillBadge(
+                                color: StradioColors.textSecondary,
+                              ).copyWith(
+                                fontSize: roomy ? 15 : 13,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.75,
+                              ),
                         ),
                       ],
                     ),
@@ -1296,204 +1316,82 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                       'CADENCE MONOLITH',
                       style: StradioTypography.microCap(
                         color: StradioColors.textSecondary,
-                      ).copyWith(letterSpacing: 1.4),
+                      ).copyWith(
+                        fontWeight: FontWeight.w400,
+                        letterSpacing: 1.3,
+                      ),
                     ),
                   ],
                 ),
 
-                // 3. Concentric Acoustic Compass Dial + Step-Triggered Horizontal Wave
+                // 3. Compass rings + step-triggered wave
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final dialSize = math
-                          .min(
-                            constraints.maxWidth - 32,
-                            constraints.maxHeight - 12,
-                          )
-                          .clamp(150.0, 256.0);
-
-                      return Center(
-                        child: GestureDetector(
-                          key: const Key('active_run_glass_lens'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: allowDialSimulate
-                              ? _simulateSingleStride
-                              : null,
-                          child: SizedBox(
-                            width: constraints.maxWidth,
-                            height: dialSize,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Scale and glass disc: drawn once, never during the run.
-                                SizedBox(
-                                  width: dialSize,
-                                  height: dialSize,
-                                  child: const _DialScale(),
-                                ),
-
-                                // Step-Triggered Acoustic Wave (smooth attack/decay, max ~32px amplitude)
-                                Positioned.fill(
-                                  child: RepaintBoundary(
-                                    child: AnimatedBuilder(
-                                      animation: Listenable.merge([
-                                        _ribbonController,
-                                        _continuousWaveController,
-                                      ]),
-                                      builder: (_, _) {
-                                        final energy = reducedMotion
-                                            ? 0.0
-                                            : _computeWaveEnergy();
-                                        return CustomPaint(
-                                          painter: SonicRibbonPainter(
-                                            phase: reducedMotion
-                                                ? 0.0
-                                                : _continuousWaveController
-                                                          .value *
-                                                      math.pi *
-                                                      6,
-                                            amplitude: 0.025 + energy * 0.40,
-                                            pulseBoost: energy * 0.35,
-                                            strokeWidth: 1.45 + energy * 0.85,
-                                            opacity: 0.34 + energy * 0.66,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-
-                                // Turning ring + Center Strike Node
-                                SizedBox(
-                                  width: dialSize,
-                                  height: dialSize,
-                                  child: RepaintBoundary(
-                                    child: AnimatedBuilder(
-                                      animation: Listenable.merge([
-                                        _continuousWaveController,
-                                        _ribbonController,
-                                      ]),
-                                      builder: (_, _) {
-                                        final energy = reducedMotion
-                                            ? 0.0
-                                            : _computeWaveEnergy();
-                                        return CustomPaint(
-                                          painter: _CompassMonolithDialPainter(
-                                            orbitAngle: reducedMotion
-                                                ? 0.0
-                                                : _continuousWaveController
-                                                          .value *
-                                                      math.pi *
-                                                      2,
-                                            energy: energy,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-
-                                // Cardinal Degree Labels (0° / N, 90°, 180° / S, 270°)
-                                SizedBox(
-                                  width: dialSize,
-                                  height: dialSize,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      Positioned(
-                                        top: 0,
-                                        child: Text(
-                                          '0° / N',
-                                          style: StradioTypography.metricLabel()
-                                              .copyWith(fontSize: 9.5),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        bottom: 0,
-                                        child: Text(
-                                          '180° / S',
-                                          style: StradioTypography.metricLabel()
-                                              .copyWith(fontSize: 9.5),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        left: 0,
-                                        // Keeps the wave from crossing the text.
-                                        child: ColoredBox(
-                                          color: StradioColors.warmIvory,
-                                          child: Text(
-                                            '270°',
-                                            style:
-                                                StradioTypography.metricLabel()
-                                                    .copyWith(fontSize: 9.5),
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        right: 0,
-                                        // Keeps the wave from crossing the text.
-                                        child: ColoredBox(
-                                          color: StradioColors.warmIvory,
-                                          child: Text(
-                                            '90°',
-                                            style:
-                                                StradioTypography.metricLabel()
-                                                    .copyWith(fontSize: 9.5),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                  child: GestureDetector(
+                    key: const Key('active_run_glass_lens'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: allowDialSimulate ? _simulateSingleStride : null,
+                    child: CadenceDial(
+                      animation: Listenable.merge([
+                        _ribbonController,
+                        _continuousWaveController,
+                      ]),
+                      turn: () =>
+                          reducedMotion ? 0 : _continuousWaveController.value,
+                      energy: () => reducedMotion ? 0 : _computeWaveEnergy(),
+                    ),
                   ),
                 ),
 
-                // 4. Center Status Pill (tappable to simulate ONLY when sensor unavailable / Dev Mode)
+                // 4. Status pill for what the dial cannot show: waiting for steps,
+                // paused, music paused, no sensor
                 Center(
-                  child: GlassSurface.inset(
-                    borderRadius: BorderRadius.circular(StradioRadii.full),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        key: isSensorError
-                            ? const Key('simulate_stride_banner_button')
-                            : const Key('active_run_status_pill'),
+                  child: AnimatedOpacity(
+                    opacity: hideStatusPill ? 0 : 1,
+                    duration: const Duration(milliseconds: 240),
+                    child: IgnorePointer(
+                      ignoring: hideStatusPill,
+                      child: GlassSurface.inset(
                         borderRadius: BorderRadius.circular(StradioRadii.full),
-                        onTap: isMusicPaused
-                            ? _audioEngine.resumeMusic
-                            : allowDialSimulate
-                            ? _simulateSingleStride
-                            : null,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: statusDotColor,
-                                ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            key: isSensorError
+                                ? const Key('simulate_stride_banner_button')
+                                : const Key('active_run_status_pill'),
+                            borderRadius: BorderRadius.circular(
+                              StradioRadii.full,
+                            ),
+                            onTap: isMusicPaused
+                                ? _audioEngine.resumeMusic
+                                : allowDialSimulate
+                                ? _simulateSingleStride
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
                               ),
-                              const SizedBox(width: 7),
-                              Text(
-                                statusText,
-                                style: StradioTypography.microCap(
-                                  color: StradioColors.textSecondary,
-                                ).copyWith(fontSize: 10),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: statusDotColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    statusText,
+                                    style: StradioTypography.microCap(
+                                      color: StradioColors.textSecondary,
+                                    ).copyWith(fontSize: 10),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -1516,24 +1414,27 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                         Expanded(
                           child: _MonolithMetricItem(
                             label: s.distanceLabel.toUpperCase(),
+                            large: roomy,
                             value: currentDistanceKm.toStringAsFixed(2),
                             unit: 'km',
                           ),
                         ),
-                        _MetricDivider(),
+                        const _MetricDot(),
                         Expanded(
                           child: _MonolithMetricItem(
                             valueKey: const Key('active_run_pace_value'),
                             label: s.paceLabel.toUpperCase(),
+                            large: roomy,
                             value: paceText,
                             unit: '/km',
                           ),
                         ),
-                        _MetricDivider(),
+                        const _MetricDot(),
                         Expanded(
                           child: _MonolithMetricItem(
                             valueKey: const Key('active_run_step_count'),
                             label: s.stepsLabel.toUpperCase(),
+                            large: roomy,
                             value: _formatSteps(steps),
                           ),
                         ),
@@ -1561,6 +1462,11 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                         icon: Icons.crop_square_rounded,
                         brightThumb: true,
                         trailingHint: '1.5s',
+                        labelStyle: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
                         labelBuilder: (progress) => _isFinishing
                             ? (isId ? 'Menyimpan...' : 'Finishing...')
                             : (progress > 0.05
@@ -1660,12 +1566,14 @@ class _MonolithMetricItem extends StatelessWidget {
     required this.label,
     required this.value,
     this.unit,
+    this.large = false,
   });
 
   final Key? valueKey;
   final String label;
   final String value;
   final String? unit;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -1675,7 +1583,7 @@ class _MonolithMetricItem extends StatelessWidget {
         Text(
           label,
           style: StradioTypography.microCap(color: StradioColors.textSecondary)
-              .copyWith(fontSize: 9.5),
+              .copyWith(fontSize: large ? 11 : 9.5, letterSpacing: 0.55),
         ),
         const SizedBox(height: 3),
         FittedBox(
@@ -1688,14 +1596,16 @@ class _MonolithMetricItem extends StatelessWidget {
               Text(
                 value,
                 key: valueKey,
-                style: StradioTypography.headingSmall(fontSize: 24),
+                style: StradioTypography.headingSmall(
+                  fontSize: large ? 26 : 24,
+                ).copyWith(letterSpacing: -0.6),
               ),
               if (unit != null) ...[
-                const SizedBox(width: 2),
+                const SizedBox(width: 3),
                 Text(
                   unit!,
                   style: StradioTypography.metricLabel().copyWith(
-                    fontSize: 10.5,
+                    fontSize: large ? 12 : 10.5,
                   ),
                 ),
               ],
@@ -1707,235 +1617,19 @@ class _MonolithMetricItem extends StatelessWidget {
   }
 }
 
-/// Hairline between two metrics that fades out at both ends.
-class _MetricDivider extends StatelessWidget {
+class _MetricDot extends StatelessWidget {
+  const _MetricDot();
+
   @override
   Widget build(BuildContext context) {
-    final line = StradioColors.midnight.withValues(alpha: 0.20);
-    final none = StradioColors.midnight.withValues(alpha: 0);
     return Container(
-      width: 1,
-      height: 40,
-      margin: const EdgeInsets.symmetric(horizontal: 5.5),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [none, line, line, none],
-          stops: const [0, 0.25, 0.75, 1],
-        ),
+      width: 4,
+      height: 4,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: StradioColors.borderSubtle,
       ),
     );
   }
-}
-
-/// Keeps the still parts of the dial as one stored picture, so the moving
-/// wave and ring do not cause them to be drawn again on every frame.
-class _DialScale extends StatefulWidget {
-  const _DialScale();
-
-  @override
-  State<_DialScale> createState() => _DialScaleState();
-}
-
-class _DialScaleState extends State<_DialScale> {
-  final SnapshotController _picture = SnapshotController(
-    allowSnapshotting: true,
-  );
-
-  @override
-  void dispose() {
-    _picture.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: SnapshotWidget(
-      controller: _picture,
-      mode: SnapshotMode.permissive,
-      child: const CustomPaint(
-        painter: _DialScalePainter(),
-        child: SizedBox.expand(),
-      ),
-    ),
-  );
-}
-
-/// The still parts of the compass dial: scale marks and the glass disc.
-class _DialScalePainter extends CustomPainter {
-  const _DialScalePainter();
-
-  /// Radius of the outer ring, as a share of the dial size.
-  static const double reach = 0.41;
-
-  /// Radius of the glass disc, as a share of the outer ring.
-  static const double inner = 0.54;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final outerR = size.shortestSide * reach;
-    final innerR = outerR * inner;
-    const ink = StradioColors.midnight;
-
-    for (var i = 0; i < 120; i++) {
-      final angle = i * math.pi / 60;
-      final direction = Offset(math.sin(angle), -math.cos(angle));
-      final quarter = i % 30 == 0;
-      final major = i % 10 == 0;
-      canvas.drawLine(
-        center + direction * (outerR - 5),
-        center + direction * (outerR - (quarter ? 15 : (major ? 12 : 9))),
-        Paint()
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = quarter ? 1.8 : (major ? 1.3 : 0.9)
-          ..color = quarter
-              ? StradioColors.sonicCoral
-              : ink.withValues(alpha: major ? 0.50 : 0.24),
-      );
-    }
-    canvas.drawCircle(
-      center,
-      outerR,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = ink.withValues(alpha: 0.20),
-    );
-
-    // Glass disc in the middle.
-    final disc = Rect.fromCircle(center: center, radius: innerR);
-    canvas
-      ..drawCircle(
-        center + const Offset(0, 6),
-        innerR,
-        Paint()
-          ..color = StradioColors.twilightPlum.withValues(alpha: 0.13)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
-      )
-      ..drawCircle(
-        center,
-        innerR,
-        Paint()
-          ..shader = const RadialGradient(
-            center: Alignment(-0.35, -0.55),
-            radius: 1.1,
-            colors: [Color(0xFFFFFFFF), Color(0xFFFAF6F1), Color(0xFFEFE8EE)],
-            stops: [0, 0.55, 1],
-          ).createShader(disc),
-      )
-      ..drawCircle(
-        center,
-        innerR,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8
-          ..color = ink.withValues(alpha: 0.18),
-      )
-      ..drawCircle(
-        center,
-        innerR - 1.4,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..color = Colors.white,
-      );
-    final cross = Paint()
-      ..strokeWidth = 0.8
-      ..color = ink.withValues(alpha: 0.12);
-    for (final direction in const [
-      Offset(1, 0),
-      Offset(-1, 0),
-      Offset(0, 1),
-      Offset(0, -1),
-    ]) {
-      canvas.drawLine(
-        center + direction * (innerR + 4),
-        center + direction * (outerR - 20),
-        cross,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DialScalePainter oldDelegate) => false;
-}
-
-/// Moving parts of the dial: turning ring + center Sonic Coral strike node & shockwave (Foto 4).
-class _CompassMonolithDialPainter extends CustomPainter {
-  const _CompassMonolithDialPainter({
-    required this.orbitAngle,
-    required this.energy,
-  });
-
-  final double orbitAngle;
-  final double energy;
-
-  static double _ringRadius = 0;
-  static Path _ring = Path();
-
-  static Path _dashRing(double radius) {
-    if (radius == _ringRadius) return _ring;
-    const dashCount = 48;
-    const sweep = math.pi * 2 / dashCount;
-    final rect = Rect.fromCircle(center: Offset.zero, radius: radius);
-    final ring = Path();
-    for (var i = 0; i < dashCount; i++) {
-      ring.addArc(rect, i * sweep, sweep * 0.45);
-    }
-    _ringRadius = radius;
-    return _ring = ring;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final outerR = size.shortestSide * _DialScalePainter.reach;
-    final midR = outerR * 0.74;
-    final innerR = outerR * _DialScalePainter.inner;
-
-    // Middle dashed ring rotating slowly: one stored path, only turned.
-    canvas
-      ..save()
-      ..translate(center.dx, center.dy)
-      ..rotate(orbitAngle)
-      ..drawPath(
-        _dashRing(midR),
-        Paint()
-          ..color = StradioColors.midnight.withValues(alpha: 0.20)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0,
-      )
-      ..restore();
-
-    // Subtle coral core halo ring (expands on step shockwave)
-    final shockR = innerR * 0.56 + (1.0 - energy) * (energy > 0 ? 22.0 : 0.0);
-    canvas.drawCircle(
-      center,
-      shockR,
-      Paint()
-        ..color = StradioColors.sonicCoral.withValues(
-          alpha: energy > 0 ? (0.45 * energy) : 0.24,
-        )
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-
-    // Central Sonic Coral strike node (scales 1.0 -> 1.55 on confirmed step)
-    final dotR = 5.0 * (1.0 + energy * 0.55);
-    canvas.drawCircle(
-      center,
-      dotR + 5.0,
-      Paint()
-        ..color = StradioColors.sonicCoral.withValues(
-          alpha: 0.22 + energy * 0.28,
-        ),
-    );
-    canvas.drawCircle(center, dotR, Paint()..color = StradioColors.sonicCoral);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CompassMonolithDialPainter oldDelegate) =>
-      oldDelegate.orbitAngle != orbitAngle || oldDelegate.energy != energy;
 }
