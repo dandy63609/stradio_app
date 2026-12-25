@@ -131,8 +131,8 @@ extension ShareCardGraphics on ShareCardCanvas {
   );
 
   /// A number in Sora with its unit in Inter, placed as one group. [align] as
-  /// in [text]. Shrinks when it would be wider than [maxWidth].
-  void metric(
+  /// in [text]. Shrinks when it would be wider than [maxWidth]. Returns its width.
+  double metric(
     String value,
     String unit,
     double x,
@@ -193,6 +193,7 @@ extension ShareCardGraphics on ShareCardCanvas {
     place(number, left);
     if (suffix != null) place(suffix, left + numberWidth + gap);
     canvas.restore();
+    return math.min(width, maxWidth ?? width);
   }
 
   // --- Cadence chart ---

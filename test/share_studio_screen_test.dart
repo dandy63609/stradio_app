@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:stradio_app/evaluation/run_metrics_calculator.dart';
+import 'package:stradio_app/l10n/stradio_strings.dart';
 import 'package:stradio_app/models/sound_pack.dart';
 import 'package:stradio_app/screens/stradio/share_studio_screen.dart';
 import 'package:stradio_app/theme/stradio_theme.dart';
@@ -87,10 +88,8 @@ void main() {
         );
 
         await pumpCard(hasBackdrop: true);
-        expect(
-          frost,
-          findsNWidgets(template == PhotoGlassTemplateId.orbitalNexus ? 2 : 1),
-        );
+        // One blur per card, however many panes it has.
+        expect(frost, findsOneWidget);
         expect(tester.takeException(), isNull);
 
         await pumpCard(hasBackdrop: false);
@@ -235,6 +234,87 @@ void main() {
         ).splits.single;
         expect((row.km, row.pace, row.time), ('0.5', '5:00', '2:30'));
         expect((row.spm, row.sync), ('160', '100%'));
+      });
+
+      test('Photo Glass numbers come from the run', () {
+        final data = dataFor(_sampleMetrics);
+        expect(data.cadence(7), hasLength(7));
+        expect(data.variationPercent, isNotNull);
+        expect(data.bestPace, isNull, reason: 'no splits to compare');
+
+        RunSplit split(double endKm, double seconds) =>
+            RunSplit(endKm: endKm, lengthKm: 1, seconds: seconds, steps: 900);
+        final withSplits = dataFor(
+          RunSummaryMetrics(
+            totalSteps: 1800,
+            activeDurationSeconds: 670,
+            liveCadenceSpm: 160,
+            averageCadenceSpm: 160,
+            distanceKm: 2,
+            speedKmh: 10.7,
+            targetBpm: 160,
+            rhythmScorePercent: 100,
+            cadenceBucketsSpm: const [150, 170],
+            splits: [split(1, 350), split(2, 320)],
+          ),
+        );
+        expect(withSplits.bestPace, '5:20');
+
+        final empty = dataFor(_emptyMetrics);
+        expect(empty.cadence(7), isEmpty);
+        expect(empty.variationPercent, isNull);
+        expect(empty.isSteady, isFalse);
+      });
+
+      testWidgets('Photo Glass draws empty, short and very long runs', (
+        tester,
+      ) async {
+        const longRun = RunSummaryMetrics(
+          totalSteps: 124500,
+          activeDurationSeconds: 43210,
+          liveCadenceSpm: 98,
+          averageCadenceSpm: 98,
+          distanceKm: 102.34,
+          speedKmh: 8.5,
+          targetBpm: 100,
+          rhythmScorePercent: 100,
+          cadenceBucketsSpm: [70, 92, 110, 96, 88, 104, 131, 99],
+        );
+        for (final language in AppLanguage.values) {
+          for (final metrics in [
+            _emptyMetrics,
+            _shortRunMetrics,
+            _sampleMetrics,
+            longRun,
+          ]) {
+            for (final template in PhotoGlassTemplateId.values) {
+              await tester.pumpWidget(
+                MaterialApp(
+                  home: Center(
+                    child: FittedBox(
+                      child: ShareCardView(
+                        key: UniqueKey(),
+                        scene: photoGlassScene(template),
+                        data: ShareCardData(
+                          metrics: metrics,
+                          soundPack: StradioSoundPack.catalog.first,
+                          completedAt: DateTime(2026, 12, 24, 7, 15),
+                          language: language,
+                        ),
+                        semanticLabel: template.name,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: '${template.name} $language ${metrics.distanceKm} km',
+              );
+            }
+          }
+        }
       });
 
       testWidgets('Shared files are large and keep their edges', (

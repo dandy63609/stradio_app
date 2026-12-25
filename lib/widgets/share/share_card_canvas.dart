@@ -71,18 +71,25 @@ class ShareGlass {
     this.saturation,
     this.brightness,
   ) : lift = 0,
-      bevel = 0,
-      isLight = false;
+      bevel = 0;
 
-  /// Photo Glass slab for white text. The photo stays recognisable, but bright
-  /// photos are dimmed enough to read on.
-  const ShareGlass.smoked(this.x, this.y, this.width, this.height, this.radius)
-    : blur = 10,
-      saturation = 1.9,
-      brightness = 0.48,
-      lift = 0.05,
-      bevel = 9,
-      isLight = false;
+  /// Soft glowing pane for white text (Classic Wave). The photo becomes a wash
+  /// of colour.
+  const ShareGlass.aura(this.x, this.y, this.width, this.height, this.radius)
+    : blur = 20,
+      saturation = 1.5,
+      brightness = 0.5,
+      lift = 0.04,
+      bevel = 0;
+
+  /// Clear pane for white text (Orbital Nexus). The photo stays recognisable,
+  /// but bright photos are dimmed enough to read on.
+  const ShareGlass.pane(this.x, this.y, this.width, this.height, this.radius)
+    : blur = 7,
+      saturation = 1.25,
+      brightness = 0.46,
+      lift = 0.04,
+      bevel = 0;
 
   /// Photo Glass slab for dark text. Dark photos are lifted enough to read on.
   const ShareGlass.crystal(this.x, this.y, this.width, this.height, this.radius)
@@ -90,8 +97,7 @@ class ShareGlass {
       saturation = 1.6,
       brightness = 0.5,
       lift = 0.48,
-      bevel = 9,
-      isLight = true;
+      bevel = 9;
 
   final double x;
   final double y;
@@ -107,9 +113,6 @@ class ShareGlass {
 
   /// Width of the polished edge that bends the photo. 0 for plain frosting.
   final double bevel;
-
-  /// Light glass carries dark text, smoked glass white text.
-  final bool isLight;
 
   Rect get rect => Rect.fromLTWH(x, y, width, height);
 
@@ -130,7 +133,7 @@ class ShareGlass {
     final sx = 1 / (1 - math.min(_bend / width, 0.25) * 2);
     final sy = 1 / (1 - math.min(_bend / height, 0.25) * 2);
     return ui.ImageFilter.compose(
-      outer: isLight ? _tone(1.5, 0.9, 0.16) : _tone(1.35, 1.0, 0.03),
+      outer: _tone(1.5, 0.9, 0.16),
       inner: ui.ImageFilter.compose(
         outer: ui.ImageFilter.blur(sigmaX: 0.8, sigmaY: 0.8),
         inner: ui.ImageFilter.matrix(
@@ -350,7 +353,6 @@ class ShareCardCanvas {
   /// polished edge, and leaves again at the bottom right.
   void glass(ShareGlass g) {
     final rect = g.rect;
-    final light = g.isLight;
     final shape = _rrect(g.x, g.y, g.width, g.height, g.cornerRadius);
     final inner = shape.deflate(g.bevel);
     Shader sweep(List<Color> colors, List<double> stops) =>
@@ -363,7 +365,7 @@ class ShareCardCanvas {
     if (!hasBackdrop) {
       canvas.drawRect(
         rect,
-        Paint()..color = Color(light ? 0xF2FAF7F2 : 0xD9232130),
+        Paint()..color = const Color(0xF2FAF7F2),
       );
     }
 
@@ -372,9 +374,7 @@ class ShareCardCanvas {
       rect,
       Paint()
         ..shader = sweep(
-          light
-              ? [white(0.34), white(0.04), white(0.16)]
-              : [white(0.17), white(0.01), white(0.07)],
+          [white(0.34), white(0.04), white(0.16)],
           const [0, 0.5, 1],
         ),
     );
@@ -398,7 +398,7 @@ class ShareCardCanvas {
           ..shader = ui.Gradient.linear(
             rect.topCenter,
             rect.bottomCenter,
-            [white(light ? 0.34 : 0.13), white(light ? 0.05 : 0.015)],
+            [white(0.34), white(0.05)],
             const [0, 0.8],
           ),
       );
@@ -413,10 +413,10 @@ class ShareCardCanvas {
         Paint()
           ..shader = sweep(
             [
-              white(light ? 0.42 : 0.30),
-              white(light ? 0.10 : 0.02),
-              white(light ? 0.08 : 0),
-              white(light ? 0.36 : 0.24),
+              white(0.42),
+              white(0.10),
+              white(0.08),
+              white(0.36),
             ],
             const [0, 0.36, 0.64, 1],
           ),
@@ -461,10 +461,10 @@ class ShareCardCanvas {
           ..strokeWidth = 0.8
           ..shader = sweep(
             [
-              Color(light ? 0x3D2B2348 : 0x6614101F),
+              const Color(0x3D2B2348),
               const Color(0x0014101F),
               white(0),
-              white(light ? 0.9 : 0.5),
+              white(0.9),
             ],
             const [0, 0.42, 0.6, 1],
           ),
