@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../../evaluation/run_metrics_calculator.dart';
 import '../../l10n/stradio_strings.dart';
 import '../../models/sound_pack.dart';
+import 'photo_glass_scenes.dart';
 import 'share_card_canvas.dart';
 import 'share_card_scenes.dart';
 import 'share_template_models.dart';
@@ -73,6 +74,24 @@ class ShareCardData {
     return math.sqrt(variance) / mean * 100;
   }
 
+  int? get variationPercent => _variationPercent?.round();
+
+  bool get isSteady {
+    final v = _variationPercent;
+    return v != null && v <= 8;
+  }
+
+  double get seconds => _metrics.activeDurationSeconds;
+
+  /// Cadence at [count] evenly spaced moments of the run. Empty without steps.
+  List<double> cadence(int count) =>
+      ShareMetricFormat.sampleStems(_metrics, count: count);
+
+  /// Pace of the fastest split. Null when there are no splits to compare.
+  String? get bestPace => splits.length < 2
+      ? null
+      : clock(splits.map((s) => s.secondsPerKm).reduce(math.min));
+
   /// How steady the rhythm was, in one short sentence.
   String get rhythmLine {
     if (_metrics.averageCadenceSpm <= 0) {
@@ -80,7 +99,7 @@ class ShareCardData {
     }
     final v = _variationPercent;
     if (v == null) return tr('Run too short to compare', 'Lari terlalu singkat');
-    final rhythm = v <= 8
+    final rhythm = isSteady
         ? tr('Steady rhythm, varied by', 'Ritme stabil, variasi')
         : tr('Changing rhythm, varied by', 'Ritme berubah, variasi');
     return '$rhythm ±${v.round()}%';
@@ -263,9 +282,18 @@ class _LockZone {
 }
 
 class ShareCardLayer {
-  const ShareCardLayer({required this.paint, this.glass});
+  const ShareCardLayer({
+    required this.paint,
+    this.glass,
+    this.panes = const [],
+  });
 
+  /// One thick slab with a polished edge.
   final ShareGlass? glass;
+
+  /// Thin panes that all frost the photo in the same way. They share a single
+  /// blur, however many there are.
+  final List<ShareGlass> panes;
   final void Function(ShareCardCanvas canvas, ShareCardData data) paint;
 }
 
@@ -427,6 +455,16 @@ class _ShareCardViewState extends State<ShareCardView> {
           clipBehavior: Clip.none,
           children: [
             for (final layer in scene.layers) ...[
+              if (layer.panes.isNotEmpty && hasBackdrop)
+                Positioned.fill(
+                  child: ClipPath(
+                    clipper: _PanesClipper(layer.panes),
+                    child: BackdropFilter(
+                      filter: layer.panes.first.filter,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
               // Photo Glass (bevel > 0) without a photo is filled instead
               if (layer.glass case final glass?
                   when widget.frosted && (hasBackdrop || glass.bevel == 0)) ...[
@@ -476,6 +514,30 @@ class _ShareCardViewState extends State<ShareCardView> {
       ),
     );
   }
+}
+
+/// Keeps only what lies behind the panes of a card.
+class _PanesClipper extends CustomClipper<Path> {
+  const _PanesClipper(this.panes);
+
+  final List<ShareGlass> panes;
+
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    for (final pane in panes) {
+      path.addRRect(
+        RRect.fromRectAndRadius(
+          pane.rect,
+          Radius.circular(pane.cornerRadius),
+        ),
+      );
+    }
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_PanesClipper old) => old.panes != panes;
 }
 
 /// Keeps only the polished edge of a glass slab.
@@ -597,32 +659,4 @@ class _LayerPainter extends CustomPainter {
       old.logo != logo ||
       old.ribbon != ribbon ||
       old.photo != photo;
-}
-
-const _coral = Color(0xFFFF765F);
-const _violet = Color(0xFFA995DB);
-
-/// Chunky 15-bar equalizer of Classic Wave.
-void paintClassicBars(ShareCardCanvas c, ShareCardData d) {
-  const unit = 0.9444;
-  final bars = d.bars(15);
-  const left = 31.33;
-  const top = 146.36;
-  for (var i = 0; i < bars.length; i++) {
-    final (:level, :rank) = bars[i];
-    final h = (26 + 42 * level) * unit;
-    final color = rank >= 0.68
-        ? _coral
-        : rank >= 0.3
-        ? (i.isEven ? Colors.white.withValues(alpha: 0.86) : _violet)
-        : Colors.white.withValues(alpha: 0.34 + 0.7 * rank);
-    c.box(
-      left + i * 20 * unit,
-      top + 72 * unit - h,
-      12 * unit,
-      h,
-      radius: 5 * unit,
-      color: color,
-    );
-  }
 }
