@@ -45,7 +45,8 @@ Not set up yet. It needs the paid account, a signing certificate as a GitHub sec
 | :--- | :--- | :--- |
 | Screen locked | Foreground service | Sound session stays on, silent between footsteps |
 | Controls | Notification: pause and finish | Lock screen player: sound off and on |
-| Phone call | Run goes on, steps are counted | iOS may pause the app, so steps can be missed |
+| Phone call | Run goes on, steps are counted | Stradio tries to stay awake. If iOS pauses it, that time is left out and the runner is told |
+| Another music app during a run | Music stops, steps are counted | The same. Tap "Music paused" to take the sound back |
 | Save picture | "Stradio" album | Recent photos, no access to other photos |
 
 - The lock screen button never pauses a run, because AirPods send the same signal when one is taken out. A paused run does continue with the play button.
@@ -58,6 +59,7 @@ The simulator has no motion sensor, so these need a phone. Without one: ask a fr
 - [ ] Run 5 minutes with the screen locked: are all steps counted?
 - [ ] Take a call during a run: does the music return afterwards?
 - [ ] Take one AirPod out: music stops, run goes on.
+- [ ] Start Spotify during a run with a music pack, lock the screen for 2 minutes: are the steps counted? The simulator cannot test this.
 - [ ] Squid pack together with Spotify.
 - [ ] Share a report to Instagram and WhatsApp, and save one to Photos.
 - [ ] Battery use over 30 minutes.
@@ -69,6 +71,6 @@ The simulator has no motion sensor, so these need a phone. Without one: ask a fr
 | :--- | :--- |
 | Sound session, calls, earphones | `ios/Runner/StradioAudioSession.swift`, `lib/services/audio_focus_service.dart` |
 | Lock screen player | `ios/Runner/StradioWorkoutControls.swift`, `IosWorkoutControls` in `lib/services/foreground_notification_service.dart` |
-| Simulator test drive with made-up steps | `tool/ios_smoke.dart`, `tool/ios_smoke.sh` |
+| Simulator test drive with made-up steps: other apps, sleep, forced close, update, large text, no Photos access | `tool/ios_smoke.dart`, `tool/ios_smoke.sh`, `tool/ios_other_app.swift` |
 | Permission texts (a missing one closes the app) | `ios/Runner/Info.plist` |
 | Unsigned app | `tool/build_ios_ipa.sh` |

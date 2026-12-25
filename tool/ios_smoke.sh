@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs tool/ios_smoke.dart on the simulator $DEVICE and takes pictures. Puts the
+# Usage: tool/ios_smoke.sh small|new
+# Runs tool/ios_smoke.dart on an iPhone simulator and takes pictures. Puts the
 # app through what happens on a real run: another app in front, another music
 # app, iOS putting it to sleep, a forced close and an update.
 set -euo pipefail
@@ -7,7 +8,12 @@ set -euo pipefail
 APP=com.stradio.app
 OTHER=com.stradio.otherapp
 BUILD=build/ios/iphonesimulator/Runner.app
-mkdir -p smoke
+SMOKE="smoke/$1"
+mkdir -p "$SMOKE"
+
+DEVICE="$(python3 tool/ios_simulator.py "$1")"
+xcrun simctl boot "$DEVICE"
+xcrun simctl bootstatus "$DEVICE" -b
 
 # Another music app
 mkdir -p build/OtherApp.app
@@ -40,13 +46,14 @@ start() { PID="$(xcrun simctl launch "$DEVICE" "$APP" | sed 's/.*: //')"; }
 start
 LOG="$(log)"
 
-picture() { xcrun simctl io "$DEVICE" screenshot "smoke/$1.png" >/dev/null 2>&1; }
+picture() { xcrun simctl io "$DEVICE" screenshot "$SMOKE/$1.png" >/dev/null 2>&1; }
 steps() { grep ' RUN ' "$LOG" | tail -1 | sed -E 's/.* ([0-9]+) steps.*/\1/'; }
 seconds() { grep ' RUN ' "$LOG" | tail -1 | sed -E 's/.* RUN ([0-9]+) s.*/\1/'; }
 fail() { echo "FAILED: $1"; exit 1; }
 finish() {
-  cp "$LOG" smoke/smoke.log 2>/dev/null || true
-  cat smoke/smoke.log 2>/dev/null || true
+  xcrun simctl shutdown "$DEVICE" || true
+  cp "$LOG" "$SMOKE/smoke.log" 2>/dev/null || true
+  cat "$SMOKE/smoke.log" 2>/dev/null || true
 }
 trap finish EXIT
 
@@ -79,7 +86,7 @@ echo "Steps with another app in front: $BEFORE -> $AFTER"
 xcrun simctl launch "$DEVICE" "$OTHER"
 sleep 45
 picture other
-grep -c 'music off' "$LOG" | sed 's/^/Seconds without music next to the other music app: /' || true
+echo "Seconds without music next to the other music app: $(grep -c 'music off' "$LOG" || true)"
 BEFORE="$(steps)"
 sleep 30
 AFTER="$(steps)"

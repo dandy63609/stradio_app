@@ -18,13 +18,9 @@ concurrency:
 
 jobs:
   simulator:
-    name: Test Drive on ${{ matrix.phone }} iPhone Simulator
+    name: Test Drive on iPhone Simulators
     runs-on: macos-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        phone: [new, small]
+    timeout-minutes: 75
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -39,22 +35,20 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Start Simulator
-        run: |
-          DEVICE="$(python3 tool/ios_simulator.py ${{ matrix.phone }})"
-          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          xcrun simctl boot "$DEVICE"
-          xcrun simctl bootstatus "$DEVICE" -b
-
       - name: Build Test Drive
         run: flutter build ios --simulator --debug -t tool/ios_smoke.dart
 
-      - name: Test Drive
-        run: bash tool/ios_smoke.sh
+      - name: Test Drive on Small iPhone
+        run: bash tool/ios_smoke.sh small
+
+      - name: Test Drive on New iPhone
+        if: success() || failure()
+        run: bash tool/ios_smoke.sh new
 
       - name: Native Unit Tests
         if: success() || failure()
         run: |
+          DEVICE="$(python3 tool/ios_simulator.py new)"
           xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
             -destination "id=$DEVICE" -quiet
 
@@ -62,11 +56,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-test-drive-${{ matrix.phone }}
+          name: ios-test-drive
           path: smoke/
 
   iphone:
     name: Build App for iPhone
+    # One Mac at a time: GitHub does not always have more to spare.
+    needs: simulator
+    if: "!cancelled()"
     runs-on: macos-latest
     timeout-minutes: 45
     steps:

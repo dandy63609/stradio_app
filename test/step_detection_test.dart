@@ -559,6 +559,7 @@ void main() {
         final loaded = await store.loadActiveSessionCache();
         expect(loaded, isNotNull);
         expect(loaded!.recordingId, 'REC_RECOVERY_001');
+        expect(await store.list(), isEmpty, reason: 'not a saved run yet');
         expect(loaded.targetBpm, 120);
         expect(loaded.activeDurationSeconds, 15.5);
         expect(loaded.samples.length, 1);

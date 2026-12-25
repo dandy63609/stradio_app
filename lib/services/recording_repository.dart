@@ -246,6 +246,8 @@ class FileRecordingStore implements RecordingStore {
     final recordings = <SavedRecording>[];
     await for (final entity in directory.list()) {
       if (entity is! File || !entity.path.endsWith('.json')) continue;
+      // The backup of a run in progress is not a saved run.
+      if (entity.uri.pathSegments.last.startsWith('.')) continue;
       try {
         recordings.add(recordingFromJson(await entity.readAsString()));
       } on Object {
