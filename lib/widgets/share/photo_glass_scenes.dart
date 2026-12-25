@@ -704,16 +704,17 @@ extension on ShareCardCanvas {
       ..save()
       ..clipRRect(shape);
     tint(rect);
-    final outside = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(rect.inflate(80))
-      ..addRRect(shape);
     for (final (sigma, alpha) in [
       (math.min(18.0, g.height * 0.13), 0.70),
       (4.0, 0.45),
     ]) {
       canvas.drawPath(
-        outside,
+        // Light from further away than this no longer reaches the glass, and a
+        // larger blur takes much longer to draw.
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(rect.inflate(sigma * 3))
+          ..addRRect(shape),
         Paint()
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma)
           ..shader = ui.Gradient.linear(

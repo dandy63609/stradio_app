@@ -253,7 +253,7 @@ Future<void> _measurePhotoGlass() async {
       );
       if (path.isEmpty) break;
       times.add(watch.elapsedMilliseconds);
-      await _wait(2);
+      await _wait(5); // Until the button is ready again.
     }
     if (path.isEmpty) continue;
     final bytes = await File(path).readAsBytes();

@@ -424,7 +424,7 @@ class ShareCardCanvas {
       ..drawPath(
         Path()
           ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(30))
+          ..addRect(rect.inflate(8))
           ..addRRect(shape),
         Paint()
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4)
