@@ -83,19 +83,26 @@ expect_steps() {
   (( after - before >= $2 )) || problem "$1: steps were lost."
 }
 press() {
-  adb shell cmd statusbar expand-notifications; sleep 3
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
   local spot
-  spot="$(adb shell cat /sdcard/ui.xml | python3 -c "
+  # Android only describes the screen when nothing moves on it for a moment.
+  for _ in 1 2 3 4 5 6; do
+    adb shell cmd statusbar expand-notifications; sleep 3
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    spot="$(adb shell "cat /sdcard/ui.xml 2>/dev/null; rm -f /sdcard/ui.xml" | python3 -c "
 import re, sys
 xml = sys.stdin.read()
 for node in re.findall(r'<node [^>]*>', xml):
     if re.search(r'text=\"$1\"', node, re.I):
         a = [int(n) for n in re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node).groups()]
         print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
-")"
-  [ -n "$spot" ] || fail "No \"$1\" button in the notification."
-  adb shell input tap $spot; sleep 1
+")" || true
+    [ -z "$spot" ] || break
+  done
+  if [ -n "$spot" ]; then
+    adb shell input tap $spot; sleep 1
+  else
+    problem "No \"$1\" button in the notification."
+  fi
   adb shell cmd statusbar collapse
 }
 

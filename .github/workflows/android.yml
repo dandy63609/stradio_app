@@ -25,12 +25,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { version: 8, api: 26, target: default }
-          - { version: 11, api: 30, target: google_apis, extra: "" }
-          - { version: 11b, api: 30, target: google_apis, extra: "-gpu swangle" }
-          - { version: 11c, api: 30, target: default, extra: "" }
-          - { version: 16, api: 36, target: google_apis, extra: "" }
-          - { version: 16b, api: 36, target: google_apis, extra: "-gpu swangle" }
+          - { version: 8, api: 26, target: default, graphics: swiftshader_indirect -feature -Vulkan }
+          - { version: 11, api: 30, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
+          - { version: 11b, api: 30, target: google_apis, graphics: swiftshader_indirect }
+          - { version: 16, api: 36, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
+          - { version: 16b, api: 36, target: google_apis, graphics: swiftshader_indirect }
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -55,7 +54,7 @@ jobs:
         run: |
           flutter build apk --debug --target-platform android-x64 -t tool/android_smoke.dart
           bash tool/android_other_app/build.sh "$PWD/other.apk"
-          (cd android && ./gradlew --stop) # Leaves the memory to the emulator.
+          pkill -f GradleDaemon || true # Leaves the memory to the emulator.
 
       - name: Let the Emulator Use the Processor
         run: |
@@ -71,7 +70,10 @@ jobs:
           arch: x86_64
           profile: pixel_2
           ram-size: 3072M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -feature -Vulkan ${{ matrix.extra }}
+          # Newer emulators stop as soon as any Flutter app draws its first
+          # screen: https://github.com/flutter/flutter/issues/192736
+          emulator-build: 13823996
+          emulator-options: -no-window -noaudio -no-boot-anim -no-snapshot -gpu ${{ matrix.graphics }}
           disable-animations: false
           script: bash tool/android_smoke.sh build/app/outputs/flutter-apk/app-debug.apk other.apk
 
