@@ -92,8 +92,8 @@ Length: 15 to 35 seconds. The hook is both spoken and on screen. Start mid-run, 
 ## Reply when people ask
 
 - "Ini app apa?": "Namanya Stradio, lagi kami bikin sendiri. Masih versi tes di Android."
-- "Ada di iPhone?": "Lagi dites, belum bisa dibagi. Nanti gue kabarin di sini."
-- "Link dong": send the tester link. Before week 4, say "belum gue buka, nanti gue kabarin duluan" and save their name.
+- "Ada di iPhone?": "Lagi kami tes, belum gampang dipasang. Nanti gue kabarin di sini."
+- "Link dong": send the website link, in any week. The Android download is already public, so never say it is closed. Add: "Masih versi tes, kabarin kalau ada yang aneh ya."
 
 Turn good questions into the next video with TikTok's video reply.
 
@@ -134,12 +134,21 @@ The goal that matters: **20 Android testers who finish at least two runs by 28 F
 
 ## Before phase 3
 
-- [ ] Remove or replace Squid and Sponge in the version you hand out, and confirm where the GBA loop came from.
+- [ ] Remove or replace Squid and Sponge, and confirm where the GBA loop came from. The app is already a public download, so do this first.
 - [ ] Publish a privacy policy. The app sends anonymous usage data by default.
 - [ ] Test on a real Android 14+ phone with the screen off. This is still open in `PLANNING.md`.
 - [ ] Check who owns `stradio.app`. Shared run cards print it, while the README gives a different website address.
-- [ ] Make one short tester form: name, phone model, contact. Put it behind the bio link.
+- [ ] Make one short tester form: name, phone model, contact. Link it on the website next to the download.
 - [ ] Add "Dari mana tahu Stradio?" to that form, so you know which platform brings testers.
+
+### Website fixes (checked on a phone-sized screen, 25 December 2026)
+
+The bio link goes to https://stradio.dandy-adya2006.workers.dev.
+
+- [ ] Say what the app does on the first screen. It now shows a runner and "Scroll to explore", with no name, explanation or visible download button.
+- [ ] Update the download. It gives v0.1.11, while v0.1.12 is the latest release.
+- [ ] Replace the iPhone download with "coming later". It is an unsigned file that people cannot simply tap and install.
+- [ ] Add the tester form and a privacy policy link. There is neither today.
 
 ## This week (26 December to 3 January)
 
