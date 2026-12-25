@@ -27,7 +27,6 @@ adb install -r "$OTHER" >/dev/null
 adb logcat -c || true
 adb shell settings put global window_animation_scale 0
 adb shell svc power stayon false
-adb shell settings put global hide_error_dialogs 1
 adb shell settings put system screen_off_timeout 1800000
 
 python3 tool/android_footsteps.py > "$SMOKE/footsteps.log" 2>&1 &
@@ -206,6 +205,8 @@ expect_state 'music off' "Another music app takes the sound"
 expect_steps "Next to another music app" 40
 adb shell am force-stop com.stradio.otherapp
 
+# Phones only put apps to sleep that are not on the screen.
+adb shell input keyevent KEYCODE_HOME; sleep 3
 PID="$(adb shell pidof $APP | tr -d '\r')"
 BEFORE="$(seconds)"
 STEPS_BEFORE="$(steps)"; MOVED_BEFORE="$(pushes)"
@@ -221,6 +222,7 @@ if (( AFTER - BEFORE <= 12 )); then
 elif (( (STEPS_AFTER - STEPS_BEFORE) * 10 < MOVED * 6 - 20 || MOVED < 5 )); then
   problem "Sleep was counted as running."
 fi
+start; sleep 5
 expect_steps "After the sleep" 20
 
 adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY >/dev/null 2>&1 || true
