@@ -1,0 +1,219 @@
+/// Measures how much work the app gives an emulated Android phone, started by
+/// `.github/workflows/speed.yml`.
+///
+/// Plays a run with 160 made-up steps per minute, then saves every report. An
+/// emulator is slower than a phone, so only compare two versions of the app on
+/// the same emulator. Not part of the released app.
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart'
+    show LiveWidgetController, find;
+import 'package:sensors_plus/sensors_plus.dart';
+import 'package:stradio_app/evaluation/run_metrics_calculator.dart';
+import 'package:stradio_app/models/sound_pack.dart';
+import 'package:stradio_app/screens/stradio/active_run_screen.dart';
+import 'package:stradio_app/screens/stradio/share_studio_screen.dart';
+import 'package:stradio_app/services/audio_engine_service.dart';
+import 'package:stradio_app/services/foreground_notification_service.dart';
+import 'package:stradio_app/services/preferences_service.dart';
+import 'package:stradio_app/services/recording_service.dart';
+import 'package:stradio_app/theme/stradio_theme.dart';
+import 'package:stradio_app/widgets/share/rhythm_card_scenes.dart';
+import 'package:stradio_app/widgets/share/share_card_view.dart';
+import 'package:stradio_app/widgets/share/share_export.dart';
+import 'package:stradio_app/widgets/share/share_template_models.dart';
+import 'package:stradio_app/widgets/share/sticker_card_scenes.dart';
+
+// ignore: avoid_print
+void _write(String line) => print('SPEED $line');
+
+Future<void> _wait(int seconds) => Future.delayed(Duration(seconds: seconds));
+
+/// A phone in the pocket of a runner with 160 steps per minute.
+Stream<AccelerometerEvent> _jog(Duration interval) {
+  return Stream.periodic(const Duration(milliseconds: 10), (_) {
+    final now = DateTime.now();
+    final phase = now.microsecondsSinceEpoch / 1e6 * 160 / 60 * 2 * math.pi;
+    final push = math.pow(math.max(0, math.sin(phase)), 4) * 9;
+    return AccelerometerEvent(0.3, 1.2, 9.6 + push, now);
+  }).asBroadcastStream();
+}
+
+const _metrics = RunSummaryMetrics(
+  totalSteps: 3620,
+  activeDurationSeconds: 1458,
+  liveCadenceSpm: 156,
+  averageCadenceSpm: 156,
+  distanceKm: 3.44,
+  speedKmh: 8.5,
+  targetBpm: 156,
+  rhythmScorePercent: 94,
+  cadenceBucketsSpm: [118, 124, 148, 154, 156, 160, 158, 155, 162, 156],
+);
+
+/// Processor time in seconds so far, for each thread of the app.
+Map<String, double> _processorTime() {
+  final threads = <String, double>{};
+  for (final task in Directory('/proc/self/task').listSync()) {
+    try {
+      final stat = File('${task.path}/stat').readAsStringSync();
+      final name = stat.substring(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
+      final fields = stat.substring(stat.lastIndexOf(')') + 2).split(' ');
+      final ticks = int.parse(fields[11]) + int.parse(fields[12]);
+      threads[name] = (threads[name] ?? 0) + ticks / 100;
+    } on FileSystemException {
+      // This thread has just ended.
+    }
+  }
+  return threads;
+}
+
+String _spread(Iterable<Duration> times) {
+  final ms = times.map((t) => t.inMicroseconds / 1000).toList()..sort();
+  if (ms.isEmpty) return 'none';
+  String at(double part) =>
+      ms[((ms.length - 1) * part).round()].toStringAsFixed(2);
+  return 'usual ${at(0.5)} ms, slow ${at(0.95)} ms, '
+      'all ${(ms.reduce((a, b) => a + b)).round()} ms';
+}
+
+Future<void> _measureRun() async {
+  runApp(
+    MaterialApp(
+      theme: StradioTheme.daylightTheme,
+      home: ActiveRunScreen(
+        recordingService: RecordingService(source: _jog),
+        foregroundService: NoopForegroundNotificationService(),
+        audioEngine: StradioAudioEngine(
+          primaryLoopBackend: NoopAudioLoopBackend(),
+          secondaryLoopBackend: NoopAudioLoopBackend(),
+        ),
+        autoStart: true,
+      ),
+    ),
+  );
+  await _wait(12);
+  for (var part = 1; part <= 3; part++) {
+    final frames = <ui.FrameTiming>[];
+    void collect(List<ui.FrameTiming> more) => frames.addAll(more);
+    WidgetsBinding.instance.addTimingsCallback(collect);
+    final before = _processorTime();
+    await _wait(20);
+    final after = _processorTime();
+    WidgetsBinding.instance.removeTimingsCallback(collect);
+    _write('run $part: ${frames.length} frames in 20 s');
+    _write('run $part build: ${_spread(frames.map((f) => f.buildDuration))}');
+    _write('run $part draw: ${_spread(frames.map((f) => f.rasterDuration))}');
+    final used = {
+      for (final name in after.keys) name: after[name]! - (before[name] ?? 0),
+    }..removeWhere((_, seconds) => seconds < 0.1);
+    final all = used.values.fold(0.0, (a, b) => a + b);
+    _write('run $part processor: ${all.toStringAsFixed(1)} s $used');
+  }
+}
+
+Future<void> _measureReports() async {
+  final data = ShareCardData(
+    metrics: _metrics,
+    soundPack: StradioSoundPack.catalog.first,
+    completedAt: DateTime(2026, 12, 26, 7),
+  );
+  final scenes = {
+    for (final id in StickerTemplateId.values) ...{
+      '${id.name} card': (rhythmCardFile(id), 0.0),
+      '${id.name} sticker': (stickerScene(id, data), 14.0),
+    },
+  };
+  for (final MapEntry(key: name, value: (scene, margin)) in scenes.entries) {
+    final times = <int>[];
+    var size = 0;
+    for (var i = 0; i < 3; i++) {
+      final watch = Stopwatch()..start();
+      final png = await renderSharePng(scene, data, margin: margin);
+      times.add(watch.elapsedMilliseconds);
+      size = png.length;
+    }
+    _write('report $name: $times ms, ${size ~/ 1024} KB');
+  }
+}
+
+/// How long the steps of saving take for one picture.
+Future<void> _measureSteps(ui.Image image, String name) async {
+  final watch = Stopwatch()..start();
+  final raw = await image.toByteData();
+  _write(
+    'steps $name ${image.width}x${image.height}: '
+    'read ${watch.elapsedMilliseconds} ms',
+  );
+  watch.reset();
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  _write(
+    'steps $name: read and pack ${watch.elapsedMilliseconds} ms, '
+    '${png!.lengthInBytes ~/ 1024} KB',
+  );
+  for (final level in [1, 3, 6]) {
+    watch.reset();
+    final packed = ZLibCodec(level: level).encode(raw!.buffer.asUint8List());
+    _write(
+      'steps $name: pack at level $level ${watch.elapsedMilliseconds} ms, '
+      '${packed.length ~/ 1024} KB',
+    );
+  }
+}
+
+Future<void> _measurePhotoGlass() async {
+  final app = LiveWidgetController(WidgetsBinding.instance);
+  Completer<String>? saved;
+  runApp(
+    MaterialApp(
+      home: ShareStudioScreen(
+        metrics: _metrics,
+        soundPack: StradioSoundPack.catalog.first,
+        initialMode: ShareExportMode.photoGlass,
+        onSaveToGallery: (path) async => saved!.complete(path),
+      ),
+    ),
+  );
+  await _wait(8);
+  for (final id in PhotoGlassTemplateId.values) {
+    await app.tap(find.byKey(Key('share_template_${id.name}')));
+    await _wait(4);
+    final times = <int>[];
+    late String path;
+    for (var i = 0; i < 3; i++) {
+      saved = Completer();
+      final watch = Stopwatch()..start();
+      await app.tap(find.byKey(const Key('share_save_gallery_button')));
+      path = await saved.future.timeout(const Duration(minutes: 2));
+      times.add(watch.elapsedMilliseconds);
+      await _wait(2);
+    }
+    final bytes = await File(path).readAsBytes();
+    _write('report photo ${id.name}: $times ms, ${bytes.length ~/ 1024} KB');
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    await _measureSteps(image, 'photo ${id.name}');
+    image.dispose();
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await StradioPreferencesService.init();
+    await _measureRun();
+    runApp(const SizedBox());
+    await _wait(3);
+    await _measureReports();
+    await _measurePhotoGlass();
+    _write('DONE');
+  } on Object catch (error, stack) {
+    _write('ERROR $error ${'$stack'.replaceAll('\n', ' | ')}');
+  }
+}
