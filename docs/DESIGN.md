@@ -245,7 +245,7 @@ Depth is achieved through **Daylight Tonal Layering + Optical Liquid Glass Refra
    - Rendered natively in Flutter via `BackdropFilter(ImageFilter.blur(sigmaX: 16, sigmaY: 16))` paired with a 4-stop directional translucent `LinearGradient`, crisp `1.25px` specular white catchlight rim (`rgba(255, 255, 255, 0.62)`), and subtle diagonal corner sheen.
    - **Update (performance):** `GlassSurface` no longer uses `BackdropFilter`. It draws a pre-blurred photo once and reuses it. Live blur remains only inside the exported Photo Glass share cards. Do not add `BackdropFilter` to any other screen.
    - **Update (share cards):** the six cards and the Cadence Summary are painted from measurements of the HTML preview (`share_card_scenes.dart`, `cadence_summary_scene.dart`). The preview is the source of truth.
-   - **Update (card graphics, v0.1.10):** the Cadence Summary uses detailed vector graphics from `share_card_graphics.dart` (chart with lock zone and average line, sync ring, glass sphere, tiles). For these graphics this file is the source of truth, not the HTML preview. The Photo Glass cards still follow the preview.
+   - **Update (card graphics, v0.1.10):** the Cadence Summary uses detailed vector graphics from `share_card_graphics.dart` (chart with lock zone, sync ring, glass sphere, tiles). For these graphics this file is the source of truth, not the HTML preview. The Photo Glass cards still follow the preview.
    - **Update (run reports, v0.1.10):** the three run reports have no card, glass or pills around them. See section 8.
    - `shaders/liquid_glass.frag` is an archived experiment and is no longer bundled.
    - **Accessibility Fallback:** Under `prefers-reduced-transparency: reduce` (or high-contrast toggle), optical glass disables blur/translucency and renders as solid `{colors.surface-card}` (`#FAF7F2`) with a `1px` `{colors.border-subtle}` (`#DFD9CE`) border.
@@ -283,6 +283,7 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
   - **Pause / Resume (`pause` / `play_arrow`):** Smooth 800 ms audio fade-out and timer pause for crosswalks or water breaks.
 - **Dial Anatomy:** Outer `256px` cardinal orbit ring (`0° / N`, `90°`, `180° / S`, `270°`) with ultra-fine crosshairs, middle `208px` rotating dashed calibration ring with Sonic Coral and Twilight Plum cadence notches, and an inner `144px` frosted optical core ring housing a step-triggered Sonic Coral strike node. All three rings are strictly concentric. Multi-layered SVG / Canvas acoustic ribbon waves (`#FF765F` / `#B53D28` coral and `#46509E` / `#8C79BD` violet) sit behind the dial.
 - **Step-Reactive Wave Physics:** The acoustic ribbon wave does **not** oscillate continuously while stationary. When idle (zero steps detected), all three ribbons rest as a calm, low-amplitude baseline (`~1.5px`, `35%` opacity). On every confirmed footstrike (`<30 ms`), wave energy spikes to `1.0` (amplitude expanding up to `36px`, opacity `100%`) and an expanding Sonic Coral shockwave ring radiates from the center strike node. If no subsequent step arrives, the wave decays smoothly back to the calm resting baseline over `~850 ms`.
+- **Update (dial):** `cadence_dial.dart` draws the dial as hairlines only, with no scale marks and no heavy glass disc, so the wave stays the focus. The status pill above the metrics fades out while steps come in, and returns when the app waits for steps, is paused, or has no sensor or music.
 
 ### 4. Frosted Running Metrics Bar & Hold-to-Finish Obsidian Pill (Surface 2)
 - **Purpose:** Replaces the legacy 3-button dock with a calmer, pocket-safe two-tier bottom layout (`R-10`: glass element 2 of 2 on Surface 2).
@@ -292,6 +293,8 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
 ### 5. Minimal Cadence Stem Chart & Sync Lens (`visualizer-stems` on Surface 3)
 - **Purpose:** Answers "How steady was my running rhythm across the session?" on Surface 3 without spreadsheet tables.
 - **Anatomy:** 12 vertical `3.5px` pill bars spaced `14px` apart across `{colors.warm-ivory}`. Below the chart, the right summary card houses a `96px` circular `liquid-glass-lens` (`Sync`) refracting a soft coral-violet harmonic gradient (`R-10`: sole glass element on Surface 3).
+
+- **Update (typography):** the page uses five text sizes only: `72` average cadence, `26` numbers, `20` name and sync, `15` titles and buttons, `13` everything else. Nothing is smaller than `13`. Sora is for numbers and the name, Inter for labels and units, all in sentence case. Order: average cadence, the metric bar of Active Run, chart, sync with the glass sphere, share, new run.
 
 ### 6. Borderless Metric Pair (`metric-pair`)
 - **Purpose:** Surfaces the two numbers a runner checks mid-stride (`Pace sync` and `Step latency`) directly on the flat `{colors.warm-ivory}` canvas with zero container noise.

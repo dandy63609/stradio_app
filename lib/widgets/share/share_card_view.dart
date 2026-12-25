@@ -58,7 +58,6 @@ class ShareCardData {
 
   String get zone => _zone.label;
   String get peak => _zone.max?.toString() ?? '--';
-  String get minimum => _zone.min?.toString() ?? '--';
 
   String tr(String english, String indonesian) =>
       _language == AppLanguage.id ? indonesian : english;
@@ -74,34 +73,24 @@ class ShareCardData {
     return math.sqrt(variance) / mean * 100;
   }
 
-  String get variation {
-    final v = _variationPercent;
-    return v == null ? '' : '±${v.round()}%';
-  }
-
-  String get stability {
-    final v = _variationPercent;
-    if (v == null) return '--';
-    return v <= 8 ? tr('STABLE', 'STABIL') : tr('VARIED', 'VARIATIF');
-  }
-
-  String get consistency => _variationPercent == null
-      ? '--'
-      : '${(consistencyFraction * 100).round()}%';
-
-  double get consistencyFraction {
-    final v = _variationPercent;
-    return v == null ? 0 : ((100 - v) / 100).clamp(0.0, 1.0);
-  }
-
-  String get grooveLine {
+  /// How steady the rhythm was, in one short sentence.
+  String get rhythmLine {
     if (_metrics.averageCadenceSpm <= 0) {
       return tr('No steps recorded', 'Belum ada langkah');
     }
-    final mode = _metrics.averageCadenceSpm >= 130
-        ? tr('Active', 'Lari')
-        : tr('Walking', 'Jalan');
-    return '$mode • $sync ${tr('in harmonic groove', 'selaras ritme')}';
+    final v = _variationPercent;
+    if (v == null) return tr('Run too short to compare', 'Lari terlalu singkat');
+    final rhythm = v <= 8
+        ? tr('Steady rhythm, varied by', 'Ritme stabil, variasi')
+        : tr('Changing rhythm, varied by', 'Ritme berubah, variasi');
+    return '$rhythm ±${v.round()}%';
+  }
+
+  String get stepsLine {
+    final count = '$steps ${tr('steps', 'langkah')}';
+    return stride == '--'
+        ? count
+        : '$count, $stride ${tr('m stride', 'm/langkah')}';
   }
 
   double get syncFraction => _metrics.totalSteps > 0
@@ -250,24 +239,23 @@ class ShareSplit {
 
 /// Cadence band holding the middle half of the run.
 class _LockZone {
-  const _LockZone(this.low, this.high, this.min, this.max);
+  const _LockZone(this.low, this.high, this.max);
 
   factory _LockZone.of(RunSummaryMetrics m) {
     final sorted = m.cadenceBucketsSpm.where((v) => v > 0).toList()..sort();
     if (sorted.isEmpty) {
       if (m.averageCadenceSpm <= 0) {
-        return const _LockZone(null, null, null, null);
+        return const _LockZone(null, null, null);
       }
       final average = m.averageCadenceSpm.round();
-      return _LockZone(average, average, average, average);
+      return _LockZone(average, average, average);
     }
     int at(double q) => sorted[((sorted.length - 1) * q).round()].round();
-    return _LockZone(at(0.25), at(0.75), at(0), at(1));
+    return _LockZone(at(0.25), at(0.75), at(1));
   }
 
   final int? low;
   final int? high;
-  final int? min;
   final int? max;
 
   String get label =>

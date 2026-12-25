@@ -20,6 +20,7 @@ class GlassActionTrack extends StatelessWidget {
     required this.icon,
     this.brightThumb = false,
     this.trailingHint,
+    this.labelStyle = _labelStyle,
   });
 
   static const double height = 56;
@@ -63,6 +64,9 @@ class GlassActionTrack extends StatelessWidget {
   final bool brightThumb;
   final String? trailingHint;
 
+  /// The colour is set by the track.
+  final TextStyle labelStyle;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -98,7 +102,7 @@ class GlassActionTrack extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              style: _labelStyle.copyWith(
+                              style: labelStyle.copyWith(
                                 color: StradioColors.textOnDark.withValues(
                                   alpha: textAlpha,
                                 ),

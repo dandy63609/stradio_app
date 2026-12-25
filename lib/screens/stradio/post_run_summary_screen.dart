@@ -14,9 +14,9 @@ import '../../widgets/share/cadence_summary_scene.dart';
 import '../../widgets/share/share_card_view.dart';
 import '../../widgets/share/share_run_rhythm_sheet.dart';
 
-/// Surface 3: Cadence Summary, painted from the measurements of card 11 in
-/// `docs/mockups/daylight-minimal-screens.html`. The page is designed 390 wide
-/// and scales to the phone; it scrolls when the phone is shorter than the design.
+/// Surface 3: Cadence Summary, drawn by [cadenceSummaryScene]. The page is
+/// designed 390 wide and scales to the phone; it scrolls when the phone is
+/// shorter than the design.
 class PostRunSummaryScreen extends StatefulWidget {
   const PostRunSummaryScreen({
     super.key,
@@ -126,13 +126,13 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen> {
                     ),
                     _TapArea(
                       buttonKey: const Key('export_ig_story_button'),
-                      rect: const Rect.fromLTWH(229, 71, 137, 44),
+                      rect: summaryShareButton,
                       label: s.exportIgStoryAction,
                       onTap: _openShareSheet,
                     ),
                     _TapArea(
                       buttonKey: const Key('start_new_run_button'),
-                      rect: const Rect.fromLTWH(24, 742, 342, 56),
+                      rect: summaryNewRunButton,
                       label: s.startNewRunAction,
                       onTap: _saving ? null : _saveAndStartNewRun,
                     ),
