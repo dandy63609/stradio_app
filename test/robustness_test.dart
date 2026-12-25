@@ -554,6 +554,8 @@ void main() {
     // The same widget means that nothing around the numbers was built again.
     expect(tester.widget(find.byType(GlassActionTrack)), same(wholeScreen));
     await tester.pumpWidget(const SizedBox());
+    // The music fades out.
+    await tester.pump(const Duration(seconds: 2));
   });
 
   group('Loading before a run', () {
