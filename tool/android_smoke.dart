@@ -36,16 +36,25 @@ double _highest = double.negativeInfinity;
 // All movements of the phone since the start of the run.
 int _pushes = 0;
 bool _pushing = false;
+DateTime _lastPush = DateTime(0);
 
 void _watchSensor() {
-  accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
-      .listen((event) {
-        _readings++;
-        if (event.z < _lowest) _lowest = event.z;
-        if (event.z > _highest) _highest = event.z;
-        if (!_pushing && event.z > 14) _pushes++;
-        _pushing = event.z > (_pushing ? 11.5 : 14);
-      });
+  accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval).listen((
+    event,
+  ) {
+    _readings++;
+    if (event.z < _lowest) _lowest = event.z;
+    if (event.z > _highest) _highest = event.z;
+    // A busy emulator hands over some movements too late and too close to each
+    // other. No runner takes two steps that fast.
+    if (!_pushing &&
+        event.z > 14 &&
+        event.timestamp.difference(_lastPush).inMilliseconds >= 300) {
+      _pushes++;
+      _lastPush = event.timestamp;
+    }
+    _pushing = event.z > (_pushing ? 11.5 : 14);
+  });
 }
 
 /// The app's own notification, plus a note of the step count.

@@ -158,6 +158,7 @@ call_starts() {
   for _ in 1 2 3; do
     adb emu gsm call 5551234 >/dev/null
     if in_call 1; then
+      sleep 3
       adb emu gsm accept 5551234 >/dev/null
       if in_call 2; then return 0; fi
     fi
@@ -165,20 +166,26 @@ call_starts() {
   done
   return 1
 }
-if call_starts; then
-  expect_state 'music off' "A call pauses the music"
-  if [ "$SDK" -lt 28 ]; then
-    # This emulator has one speed for all sensors, and the phone app sets it.
-    adb shell dumpsys sensorservice | grep -iE "active|connection|Hz|ms" | head -40
-  else
-    expect_steps "During a call" 20
+sound_owners() {
+  adb shell dumpsys audio | grep -iA12 "focus stack" | head -16 || true
+  adb shell dumpsys audio | grep -iE "mMode|mode owner|Audio mode" | head -4 || true
+}
+for call in 1 2 3; do
+  if ! call_starts; then
+    echo "SKIPPED: The emulator did not pass on the call."
+    break
   fi
-  picture call
+  MISSED="$PROBLEMS"
+  expect_state 'music off' "Call $call pauses the music"
+  [ "$MISSED" = "$PROBLEMS" ] || sound_owners
+  # The emulator with Android 8 has one speed for all sensors, and its phone
+  # app makes them slow.
+  if [ "$call" = 1 ] && [ "$SDK" -ge 28 ]; then expect_steps "During a call" 20; fi
+  [ "$call" != 1 ] || picture call
   adb emu gsm cancel 5551234 >/dev/null
-  expect_state 'music on' "The music returns after the call"
-else
-  echo "SKIPPED: The emulator did not pass on the call."
-fi
+  expect_state 'music on' "The music returns after call $call"
+  sleep 5
+done
 
 adb shell am start -n com.stradio.otherapp/.OtherApp >/dev/null
 expect_state 'music off' "Another music app takes the sound"
@@ -229,6 +236,7 @@ for _ in $(seq 1 20); do
   sleep 2
   adb shell dumpsys activity services $APP | grep -q ForegroundService || break
 done
+sleep 5
 adb shell am stack list | grep -q "$APP/" && problem "The app could not be swiped away."
 GONE=yes
 if adb shell dumpsys activity services $APP | grep -q ForegroundService; then
