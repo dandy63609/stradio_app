@@ -15,6 +15,7 @@ Needs Node with Playwright, ffmpeg, and Python 3 with numpy and scipy. Finished 
 | `scenes-body.js` | Videos 2 to 18, played with a body part |
 | `scenes-social.js` | Videos 19 to 31: comments, pause, send, like, puzzles |
 | `music.py` | Original backing tracks and sound effects, plus the DDHANNi packs |
+| `make.sh`, `level.sh` | Build the videos and even out the loudness |
 | `POSTING.md` | Captions, pinned comments and posting order |
 
 To change on-screen words, edit the `caps(...)` list in a scene. Times are in beats.
