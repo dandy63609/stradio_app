@@ -113,7 +113,8 @@ press_once() {
   adb shell cmd statusbar expand-notifications; sleep 3
   # Android only describes the screen when nothing moves on it for a moment.
   for _ in 1 2 3 4 5 6 7 8; do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    # The notification changes every second, so the app holds still for that.
+    adb shell 'kill -STOP $(pidof com.stradio.app); uiautomator dump /sdcard/ui.xml; kill -CONT $(pidof com.stradio.app)' >/dev/null 2>&1 || true
     adb shell "cat /sdcard/ui.xml 2>/dev/null; rm -f /sdcard/ui.xml" > "$SMOKE/ui.xml"
     spot="$(button_spot "$1" < "$SMOKE/ui.xml")" || true
     case "$spot" in
@@ -138,6 +139,16 @@ press() {
   problem "$1 in the notification"
   grep -oE 'text="[^"]+"' "$SMOKE/ui.xml" | head -20 | tr '\n' ' ' || true
 }
+
+# A phone that has just started is busy for minutes, and then even its own
+# notifications stop answering.
+sleep 30
+for _ in $(seq 1 30); do
+  LOAD="$(adb shell cat /proc/loadavg | cut -d. -f1)"
+  if (( LOAD < 3 )); then break; fi
+  sleep 10
+done
+echo "Load of the emulator: $LOAD"
 
 echo "== Whole run on Android API $SDK"
 start
