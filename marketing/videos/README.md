@@ -18,6 +18,8 @@ Needs Node with Playwright, ffmpeg, and Python 3 with numpy and scipy. Finished 
 | `make.sh`, `level.sh` | Build the videos and even out the loudness |
 | `POSTING.md` | Captions, pinned comments and posting order |
 
+Before drawing a new video, read the tap and layout rules in `POSTING.md`.
+
 To change on-screen words, edit the `caps(...)` list in a scene. Times are in beats.
 
 ## Sound sources

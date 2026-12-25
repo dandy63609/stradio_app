@@ -1,6 +1,6 @@
 # Posting guide: 31 game videos
 
-One a day fills a month. The order below never puts two similar games back to back. Same file on Instagram and TikTok.
+One a day fills a month. The order below never puts two similar games back to back. The same file works on Instagram Reels, TikTok and YouTube Shorts. On Shorts, use the caption as the title.
 
 | Day | Video | Caption | Pin this comment |
 |---|---|---|---|
@@ -26,7 +26,7 @@ One a day fills a month. The order below never puts two similar games back to ba
 | 20 | 04 Eyes only | Keep your head still | Did your head move? |
 | 21 | 30 Find the odd shoe | One of these can't dance | Which row? How many seconds? |
 | 22 | 06 Shoulders | Don't drop it | Left side or right side stronger? |
-| 23 | 23 Hold for 2x | Hold the side of the screen. He's late. | Did he make it? |
+| 23 | 23 Hold for 2x | Hold the left edge of the screen. He's late. | Did he make it? |
 | 24 | 17 Clap back | I clap, you clap | How many out of 5? |
 | 25 | 29 What am I running on | Close your eyes first 🎧 | Score out of 3? |
 | 26 | 14 Heels up | Stand up for this one | Calves still alive? |
@@ -39,10 +39,26 @@ One a day fills a month. The order below never puts two similar games back to ba
 ## Before you post
 
 - Get DDHANNi's written OK. The step drum is in most of the videos, and the songs are in 1, 2, 18, 23, 24 and 27.
-- Watch each video once with sound inside both apps, as a draft. Buttons sit in slightly different places.
+- Watch each video once with sound inside each app, as a draft. Buttons sit in slightly different places.
 - Pin a real result of your own on day 4. The 9.71 is only an example.
-- Video 23 depends on the "hold the side to play at 2x" gesture. Test it in both apps first.
+- Test the gestures below on your own phone first. Apps roll them out account by account.
 - Video 25 promises a part 2 with the distance. Only post it if you will make one.
+
+## What a tap does in each app (checked December 2026)
+
+| Gesture | Instagram Reels | TikTok | YouTube Shorts | Used by |
+|---|---|---|---|---|
+| One tap | Pauses, since March 2026. Some accounts may still mute instead | Pauses | Pauses | 21, 22 |
+| Two quick taps | Like | Like | Like (not confirmed, test it) | 26 |
+| Hold the left or right edge | 2x speed | 2x speed, reports vary on which edge | 2x speed, rolled out during 2026 | 23 |
+
+- One tap pauses, so no game may ask people to tap along on the screen. Video 18 says to tap the table.
+- If 2x does not work for you on one app, skip video 23 there.
+- A pause icon can cover the middle of the screen. Video 21 keeps its clock above it.
+
+## Keep these areas clear in new videos (1080x1920)
+
+Nothing important in the top 200 px, the bottom 300 px, or the right 140 px below the middle. These are safe estimates based on one Instagram screenshot. The apps change their layout, so check a draft.
 
 ## Using the replies
 
