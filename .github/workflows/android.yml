@@ -26,8 +26,8 @@ jobs:
       matrix:
         include:
           - { version: 8, api: 26, target: default, graphics: swiftshader_indirect -feature -Vulkan }
-          - { version: 13, api: 33, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
-          - { version: 14, api: 34, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
+          - { version: 13, api: 33, target: default, graphics: swangle_indirect -feature -Vulkan }
+          - { version: 14, api: 34, target: default, graphics: swangle_indirect -feature -Vulkan }
           - { version: 16, api: 36, target: google_apis, graphics: swangle_indirect -feature -Vulkan }
     steps:
       - name: Checkout Code
@@ -68,7 +68,8 @@ jobs:
           target: ${{ matrix.target }}
           arch: x86_64
           profile: pixel_2
-          ram-size: 3072M
+          cores: 4
+          ram-size: 4096M
           # Newer emulators stop as soon as any Flutter app draws its first
           # screen: https://github.com/flutter/flutter/issues/192736
           emulator-build: 13823996

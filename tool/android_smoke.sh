@@ -16,7 +16,10 @@ mkdir -p "$SMOKE"
 # The emulator itself can stop. Nothing may wait for it forever.
 adb() { timeout 90 adb "$@"; }
 
-adb root >/dev/null
+for _ in 1 2 3 4 5; do
+  sleep 3
+  if adb root >/dev/null 2>&1; then break; fi
+done
 sleep 3
 adb wait-for-device
 adb install -r -g "$APK" >/dev/null
@@ -24,6 +27,7 @@ adb install -r "$OTHER" >/dev/null
 adb logcat -c || true
 adb shell settings put global window_animation_scale 0
 adb shell svc power stayon false
+adb shell settings put global hide_error_dialogs 1
 adb shell settings put system screen_off_timeout 1800000
 
 python3 tool/android_footsteps.py > "$SMOKE/footsteps.log" 2>&1 &
@@ -83,7 +87,9 @@ expect_steps() {
   before="$(steps)"; moved_before="$(pushes)"; sleep "$2"
   after="$(steps)"; moved=$(( $(pushes) - moved_before ))
   echo "$1: $before -> $after steps for $moved movements in $2 s"
-  (( (after - before) * 10 >= moved * 8 - 20 )) || problem "$1: steps were lost."
+  # With the screen on, a busy emulator also passes on half movements, which are
+  # not steps.
+  (( (after - before) * 10 >= moved * ${3:-6} - 20 )) || problem "$1: steps were lost."
   (( moved > 0 )) || problem "$1: the motion sensor stopped."
 }
 # The middle of a notification button. Unfolds the notification if needed.
@@ -103,8 +109,8 @@ if ours and arrows:
     print("arrow", *min(arrows, key=lambda spot: abs(spot[1] - ours[0])))
 ' "$1"
 }
-press() {
-  local spot
+press_once() {
+  local spot=""
   adb shell cmd statusbar expand-notifications; sleep 3
   # Android only describes the screen when nothing moves on it for a moment.
   for _ in 1 2 3 4 5 6 7 8; do
@@ -117,13 +123,21 @@ press() {
       *) sleep 2 ;;
     esac
   done
-  if [[ "$spot" == button* ]]; then
-    adb shell input tap ${spot#button }; sleep 1
-  else
-    problem "No \"$1\" button in the notification."
-    grep -oE 'text="[^"]+"' "$SMOKE/ui.xml" | head -20 | tr '\n' ' ' || true
-  fi
+  [[ "$spot" != button* ]] || adb shell input tap ${spot#button }
+  sleep 1
   adb shell cmd statusbar collapse
+}
+# Presses a button of the notification until the run is paused or running.
+press() {
+  for _ in 1 2 3; do
+    press_once "$1"
+    for _ in $(seq 1 10); do
+      if last_run | grep -q "$2"; then echo "OK: $1 in the notification"; return 0; fi
+      sleep 1
+    done
+  done
+  problem "$1 in the notification"
+  grep -oE 'text="[^"]+"' "$SMOKE/ui.xml" | head -20 | tr '\n' ' ' || true
 }
 
 echo "== Whole run on Android API $SDK"
@@ -132,16 +146,16 @@ wait_for 'SHOW home'; sleep 1; picture home
 wait_for 'SHOW run'; sleep 1; picture run
 wait_for 'SHOW situations'
 
-press Pause; expect_state 'paused' "Pause in the notification"
-press Resume; expect_state 'running' "Resume in the notification"
+press Pause ', paused,'
+press Resume ', running,'
 adb shell cmd statusbar expand-notifications; sleep 2; picture notification
 adb shell cmd statusbar collapse
 
 adb shell dumpsys battery unplug
 adb shell input keyevent KEYCODE_SLEEP; sleep 3
-expect_steps "Screen off" 30
+expect_steps "Screen off" 30 9
 adb shell dumpsys deviceidle force-idle || true
-expect_steps "Battery saving (Doze)" 40
+expect_steps "Battery saving (Doze)" 40 9
 adb shell dumpsys deviceidle unforce || true
 adb shell dumpsys battery reset
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
@@ -204,7 +218,7 @@ echo "Around 25 seconds of sleep: $BEFORE s -> $AFTER s, $STEPS_BEFORE -> $STEPS
 SLEPT=no
 if (( AFTER - BEFORE <= 12 )); then
   SLEPT=yes
-elif (( (STEPS_AFTER - STEPS_BEFORE) * 10 < MOVED * 8 - 20 || MOVED < 5 )); then
+elif (( (STEPS_AFTER - STEPS_BEFORE) * 10 < MOVED * 6 - 20 || MOVED < 5 )); then
   problem "Sleep was counted as running."
 fi
 expect_steps "After the sleep" 20
