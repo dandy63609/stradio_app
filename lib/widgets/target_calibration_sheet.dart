@@ -398,7 +398,7 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                           setState(() => _paceSec = optimalPace);
                         },
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 18, bottom: 9),
+                          padding: const EdgeInsets.only(top: 20, bottom: 9),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [

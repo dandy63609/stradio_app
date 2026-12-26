@@ -189,10 +189,10 @@ The light-mode palette rebalances the official STRADIO Brand Identity System (`S
   - *Purpose:* Warm ivory tint (`tintOpacity: 0.22`) and specular top-edge catchlight applied by the Liquid Glass shader over refracted background waveforms.
 - **Midnight (`#191923`)** (`{colors.midnight}` / `{colors.text-primary}`):
   - *Purpose:* Primary typography, primary numeric readouts, and the solid floating bottom action pill. Delivers a `15.37:1` contrast ratio against `{colors.warm-ivory}` (WCAG AAA).
-- **Text Secondary & Muted (`#625D72`)** (`{colors.text-secondary}` / `{colors.text-muted}`):
+- **Text Secondary & Muted (`#4F4A60`)** (`{colors.text-secondary}` / `{colors.text-muted}`):
   - *Purpose:* Used for the second line of dual-tone stacked titles (`Stride / Rhythm`), metric labels (`Pace sync`, `Step latency`), and axis timestamps. Verified at `5.56:1` against `{colors.warm-ivory}`, `5.90:1` against `{colors.surface-card}`, and `5.00:1` against `{colors.surface-recessed}` (passing WCAG AA `4.5:1` for all text sizes).
 - **Sonic Coral (`#FF765F`)** (`{colors.sonic-coral}`):
-  - *Purpose:* Kinetic footstep strike indicator inside the visualizer, active state dots (`5px`), and progress ring fill during the hold-to-end gesture. Never used for small body text on light backgrounds (`2.31:1`); when a coral text accent is needed on light surfaces, use **Deep Coral (`#A83621`)** (`{colors.text-accent-deep}`, verified at `5.68:1` WCAG AA).
+  - *Purpose:* Kinetic footstep strike indicator inside the visualizer, active state dots (`5px`), and progress ring fill during the hold-to-end gesture. Never used for small body text on light backgrounds (`2.31:1`); when a coral text accent is needed on light surfaces, use **Deep Coral (`#A83621`)** (`{colors.text-accent-deep}`, verified at `5.76:1` WCAG AA).
 - **Rhythm Violet (`#A995DB`)** & **Twilight Plum (`#46509E`)** (`{colors.rhythm-violet}` / `{colors.twilight-plum}`):
   - *Purpose:* Harmonic cadence bars, refracted background soundwaves, and focus rings (`#46509E` delivers `6.38:1` against `#F5F0E8`).
 
@@ -202,7 +202,7 @@ STRADIO pairs **Sora** and **Inter** with deliberate restraint, replacing heavy 
 
 1. **Sora (Stacked Headers & Tabular Numerals):**
    - *Reason:* Geometric open counters keep numerals legible while jogging, and medium weights (`500` to `600`) preserve a calm, hardware-instrument aesthetic.
-   - *Dual-Tone Title Motif:* Every screen header stacks two words vertically in `28px / 32px` Sora (`{typography.title-primary}` in `#191923` SemiBold `600` on line 1; `{typography.title-muted}` in `#625D72` Medium `500` on line 2), such as **Stride / Rhythm** or **Cadence / Flow**.
+   - *Dual-Tone Title Motif:* Every screen header stacks two words vertically in `28px / 32px` Sora (`{typography.title-primary}` in `#191923` SemiBold `600` on line 1; `{typography.title-muted}` in `#4F4A60` Medium `500` on line 2), such as **Stride / Rhythm** or **Cadence / Flow**.
    - *Tabular Numerals:* All numeric readouts enforce `font-variant-numeric: tabular-nums` so live step and cadence updates never jitter horizontally.
 2. **Inter (Whisper Microcopy & Controls):**
    - *Reason:* Neutral grotesque with tall x-height keeps `12px` to `15px` sentence-case labels crisp at arm's length, including over Liquid Glass surfaces.
@@ -213,7 +213,7 @@ STRADIO pairs **Sora** and **Inter** with deliberate restraint, replacing heavy 
 | Role | Font | Weight | Size / Line Height | Letter Spacing | Case & Purpose |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `title-primary` | Sora | 600 (SemiBold) | 28px / 32px | -0.02em | Line 1 of stacked screen header (`#191923`) |
-| `title-muted` | Sora | 500 (Medium) | 28px / 32px | -0.02em | Line 2 of stacked screen header (`#625D72`) |
+| `title-muted` | Sora | 500 (Medium) | 28px / 32px | -0.02em | Line 2 of stacked screen header (`#4F4A60`) |
 | `metric-hero` | Sora | 500 (Medium) | 44px / 48px | -0.03em | Primary summary or focal numeric value (`tnum`) |
 | `metric-value` | Sora | 500 (Medium) | 28px / 32px | -0.02em | Live in-run metrics (`96%`, `28 ms`, `156 spm`) |
 | `metric-label` | Inter | 500 (Medium) | 12px / 16px | 0.00em | Sentence-case metric labels (`Pace sync`, `Step latency`) |
@@ -341,10 +341,10 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
   - **Hero Illustration Header:** `176px` height (`h-44`) top banner framed by an inner warm recessed ivory background (`#EAE4DC`), showcasing a floating daylight studio render of minimalist over-ear headphones encircled by kinetic coral and violet acoustic soundwave ribbons (Stitch asset ID `0ec12181bbb946bc8244cae5770ef349`).
   - **Top-Right Dismiss Button:** `28px` circular floating blur pill (`w-7 h-7 rounded-full bg-black/20 hover:bg-black/35 backdrop-blur-md`) with centered `15px` white `close` icon.
   - **Title & Badge:** `18px` Sora semibold (`font-title-stacked-primary`, `#191923`, line-height `1.35`) headline reading `"Sounds best with earphones"`, flanked by a soft coral status badge `"Recommended"` (`bg-secondary-container/15 text-text-accent-deep`, `#B53D28`, `11px` font weight `600`).
-  - **Instructional Microcopy:** `13px` Inter regular (`font-body-subtle`, `#625D72`, line-height `1.5`) reading: `"For a better experience, please use your earphones or headphones so you can clearly hear adaptive tempo soundscapes and stride feedback."`
+  - **Instructional Microcopy:** `13px` Inter regular (`font-body-subtle`, `#4F4A60`, line-height `1.5`) reading: `"For a better experience, please use your earphones or headphones so you can clearly hear adaptive tempo soundscapes and stride feedback."`
   - **Action Controls Cluster:** Horizontal two-action thumb dock:
     - *Primary Action:* `"I'm Wearing Earphones"` (`flex-1`, `44px` touch target, solid Midnight `#191923` capsule pill with `#F5F0E8` Warm Ivory text, font weight `500`, active scale `0.98`).
-    - *Secondary Action:* `"Maybe later"` (`px-3 py-2.5`, rounded-full text action in `#625D72` with subtle hover wash, active scale `0.98`).
+    - *Secondary Action:* `"Maybe later"` (`px-3 py-2.5`, rounded-full text action in `#4F4A60` with subtle hover wash, active scale `0.98`).
 - **Accessibility & Contrast:**
   - Headline contrast against card surface: `14.8:1` (WCAG AAA compliant).
   - Body text contrast against card surface: `5.1:1` (WCAG AA compliant).

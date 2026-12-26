@@ -819,22 +819,22 @@ class _ShareStudioScreenState extends State<ShareStudioScreen>
                                   child: _DarkGlassContainer(
                                     highContrast: highContrast,
                                     borderRadius: BorderRadius.circular(
-                                      StradioRadii.full,
+                                      StradioRadii.lg,
                                     ),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 14,
-                                      vertical: 6,
+                                      vertical: 8,
                                     ),
                                     child: Text(
                                       _statusMessage!,
                                       key: const Key(
                                         'share_studio_status_text',
                                       ),
-                                      maxLines: 1,
+                                      maxLines: 3,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
                                       style: StradioTypography.body(
-                                        fontSize: 12,
+                                        fontSize: 13,
                                         color: _statusIsError
                                             ? StradioColors.sonicCoral
                                             : StradioColors.textOnDark,
