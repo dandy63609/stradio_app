@@ -253,18 +253,24 @@ Future<void> _measureMoments() async {
       ),
     );
     await _wait(8);
-    await app.tap(find.byKey(const Key('pre_run_sensor_button')));
-    await _wait(2);
+    await _measureFrames(
+      'opening the target $i',
+      0,
+      during: () async {
+        await app.tap(find.byKey(const Key('pre_run_sensor_button')));
+        await _wait(8); // The glass of the sheet is prepared once at the end.
+      },
+    );
     final slider = find.byKey(const Key('target_pace_slider'));
     await _measureFrames(
       'pace slider $i',
       0,
       during: () async {
-        for (final way in [120.0, -160.0, 90.0]) {
+        for (final way in [120.0, -160.0, 90.0, -90.0, 120.0, -120.0]) {
           await app.timedDrag(
             slider,
             Offset(way, 0),
-            const Duration(milliseconds: 900),
+            const Duration(milliseconds: 1500),
           );
         }
       },
