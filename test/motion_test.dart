@@ -464,6 +464,58 @@ void main() {
     }
   });
 
+  testWidgets('The swipe track gives way softly at its ends', (tester) async {
+    await _pumpWith<bool>(
+      tester,
+      false,
+      (_, _) => SwipeToConfirm(label: 'Swipe', onConfirmed: (_) async {}),
+    );
+    final arrow = find.byIcon(Icons.arrow_forward_rounded).first;
+    final rest = tester.getCenter(arrow).dx;
+    final finger = await tester.startGesture(tester.getCenter(arrow));
+    await finger.moveBy(const Offset(-20, 0));
+    await finger.moveBy(const Offset(-60, 0));
+    await tester.pump();
+    final pulled = rest - tester.getCenter(arrow).dx;
+    expect(pulled, inExclusiveRange(4, 40));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(arrow).dx, closeTo(rest, 0.5));
+  });
+
+  testWidgets('A page closes into the button it came from', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navigator, home: const Text('Home')),
+    );
+    navigator.currentState!.push(
+      RevealPageRoute<void>(
+        origin: const Offset(300, 500),
+        builder: (_) => const Text('Run'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: find.text('Run'), matching: find.byType(Opacity)),
+        )
+        .opacity;
+
+    // With another page leaving on top, it only fades.
+    navigator.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const Text('Summary')),
+    );
+    await tester.pumpAndSettle();
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    navigator.currentState!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(opacity(), 1);
+    await tester.pumpAndSettle();
+    expect(find.text('Run'), findsNothing);
+  });
+
   testWidgets('The edge light rests when the work is done', (tester) async {
     final set = await _pumpWith<bool>(
       tester,

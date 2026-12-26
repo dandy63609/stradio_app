@@ -293,7 +293,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
       // Keeps its length while it fades out.
       if (_audioEngine.isPreviewing) _lastPreviewProgress = progress;
       return Padding(
-        padding: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.only(top: 3),
         child: ClipRRect(
           key: const Key('pre_run_preview_progress_bar'),
           borderRadius: BorderRadius.circular(StradioRadii.full),
@@ -310,12 +310,18 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
     },
   );
 
+  bool get _isIndonesian => _profile.language == AppLanguage.id;
+
   String _shortModeSubtitle(StradioSoundPack pack) =>
       switch (pack.backgroundMode) {
-        BackgroundLayerMode.joggingZoneOnly => 'Kick on step • 130+ SPM',
-        BackgroundLayerMode.dualStemBarAligned => 'Dual-stem • 140 BPM',
-        BackgroundLayerMode.continuous => 'Steady loop • 132 BPM',
-        BackgroundLayerMode.silent => 'Step SFX • All paces',
+        BackgroundLayerMode.joggingZoneOnly =>
+          _isIndonesian ? 'Musik mulai 130 spm' : 'Music from 130 spm',
+        BackgroundLayerMode.dualStemBarAligned =>
+          _isIndonesian ? 'Musik, 140 bpm' : 'Music, 140 bpm',
+        BackgroundLayerMode.continuous =>
+          _isIndonesian ? 'Musik, 132 bpm' : 'Music, 132 bpm',
+        BackgroundLayerMode.silent =>
+          _isIndonesian ? 'Hanya bunyi langkah' : 'Step sounds only',
       };
 
   @override
@@ -367,7 +373,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                 left: 18,
                 right: 18,
                 child: SizedBox(
-                  height: 42,
+                  height: 44,
                   child: Stack(
                     // Very narrow phones have no room for a centred name.
                     alignment: media.size.width < 360
@@ -411,14 +417,14 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                           children: [
                             _FrostedCircleIconButton(
                               buttonKey: const Key('pre_run_settings_button'),
-                              icon: Icons.graphic_eq_rounded,
+                              icon: Icons.settings_outlined,
                               tooltip: s.settingsTitle,
                               onTap: _openSettings,
                             ),
                             const SizedBox(width: 8),
                             _FrostedCircleIconButton(
                               buttonKey: const Key('pre_run_sensor_button'),
-                              icon: Icons.tune_rounded,
+                              icon: Icons.flag_outlined,
                               tooltip: s.targetCalibrationTitle,
                               onTap: _openTargetCalibration,
                             ),
@@ -439,7 +445,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Dark Smoked Glass "100 HZ IMU • STRIDE AUDIO" Pill
+                    // What the app does, in one line
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: StradioColors.midnight.withValues(alpha: 0.76),
@@ -465,10 +471,12 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                               ),
                               const SizedBox(width: 7),
                               Text(
-                                '100 HZ IMU • STRIDE AUDIO',
-                                style: StradioTypography.microCap(
+                                isId
+                                    ? 'Musik mengikuti langkahmu'
+                                    : 'Music that follows your steps',
+                                style: StradioTypography.metricLabel(
                                   color: StradioColors.textOnDark,
-                                ).copyWith(fontSize: 9.5, letterSpacing: 0.8),
+                                ),
                               ),
                             ],
                           ),
@@ -642,20 +650,20 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                 ),
                               ),
                               child: Text(
-                                '6 Packs',
+                                isId ? '6 paket' : '6 packs',
                                 style: StradioTypography.microCap(
                                   color: StradioColors.textAccentDeep,
-                                ).copyWith(fontSize: 8.5),
+                                ).copyWith(letterSpacing: 0),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          activePack.title.toUpperCase(),
+                          activePack.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: StradioTypography.headingSmall(fontSize: 13.5)
+                          style: StradioTypography.headingSmall(fontSize: 15)
                               .copyWith(height: 1.15),
                         ),
                         const SizedBox(height: 2),
@@ -664,7 +672,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: StradioTypography.metricLabel().copyWith(
-                            fontSize: 10,
+                            fontSize: 11,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -677,111 +685,143 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                             progress: progress,
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 4),
 
                         // Audition + Expand Dropdown Combined Obsidian Capsule
                         ValueListenableBuilder<bool>(
                           valueListenable: _audioEngine.isPreviewingNotifier,
-                          builder: (_, previewing, _) => CustomPaint(
-                            foregroundPainter: const SmokedGlassLight(),
-                            child: AnimatedContainer(
-                              duration: StradioMotion.swap,
-                              curve: StradioMotion.out,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: previewing
-                                    ? StradioColors.sonicCoral
-                                    : StradioColors.midnight,
-                                borderRadius: BorderRadius.circular(
-                                  StradioRadii.full,
-                                ),
-                              ),
-                              child: Row(
+                          // 44 high for the finger, 36 high for the eye.
+                          builder: (_, previewing, _) => PressScale(
+                            child: SizedBox(
+                              height: 44,
+                              child: Stack(
                                 children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      key: const Key(
-                                        'pre_run_preview_audio_button',
-                                      ),
-                                      borderRadius:
-                                          const BorderRadius.horizontal(
-                                            left: Radius.circular(999),
+                                  Positioned.fill(
+                                    top: 4,
+                                    bottom: 4,
+                                    child: CustomPaint(
+                                      foregroundPainter:
+                                          const SmokedGlassLight(),
+                                      child: AnimatedContainer(
+                                        duration: StradioMotion.swap,
+                                        curve: StradioMotion.out,
+                                        decoration: BoxDecoration(
+                                          color: previewing
+                                              ? StradioColors.textAccentDeep
+                                              : StradioColors.midnight,
+                                          borderRadius: BorderRadius.circular(
+                                            StradioRadii.full,
                                           ),
-                                      onTap: _togglePreview,
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
                                         ),
-                                        child: SwapFade(
-                                          child: Row(
-                                            key: ValueKey(previewing),
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Icon(
-                                                previewing
-                                                    ? Icons.stop_rounded
-                                                    : Icons.equalizer_rounded,
-                                                size: 13,
-                                                color: previewing
-                                                    ? StradioColors.textOnDark
-                                                    : StradioColors.sonicCoral,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Flexible(
-                                                child: Text(
-                                                  previewing
-                                                      ? 'Stop'
-                                                      : (isId
-                                                            ? 'Dengar'
-                                                            : 'Audition'),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style:
-                                                      StradioTypography.microCap(
-                                                        color: StradioColors
-                                                            .textOnDark,
-                                                      ).copyWith(fontSize: 9.5),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned.fill(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Expanded(
+                                          child: InkWell(
+                                            key: const Key(
+                                              'pre_run_preview_audio_button',
+                                            ),
+                                            borderRadius:
+                                                const BorderRadius.horizontal(
+                                                  left: Radius.circular(999),
+                                                ),
+                                            onTap: _togglePreview,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                  ),
+                                              child: SwapFade(
+                                                child: Row(
+                                                  key: ValueKey(previewing),
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    Icon(
+                                                      previewing
+                                                          ? Icons.stop_rounded
+                                                          : Icons
+                                                                .equalizer_rounded,
+                                                      size: 15,
+                                                      color: previewing
+                                                          ? StradioColors
+                                                                .textOnDark
+                                                          : StradioColors
+                                                                .sonicCoral,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Flexible(
+                                                      child: Text(
+                                                        previewing
+                                                            ? 'Stop'
+                                                            : (isId
+                                                                  ? 'Dengar'
+                                                                  : 'Listen'),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style:
+                                                            StradioTypography.microCap(
+                                                              color: StradioColors
+                                                                  .textOnDark,
+                                                            ).copyWith(
+                                                              fontSize: 12,
+                                                              letterSpacing: 0,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                            ],
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 1,
-                                    height: 16,
-                                    color: Colors.white.withValues(alpha: 0.18),
-                                  ),
-                                  InkWell(
-                                    key: const Key(
-                                      'pre_run_timbre_dropdown_button',
-                                    ),
-                                    borderRadius: const BorderRadius.horizontal(
-                                      right: Radius.circular(999),
-                                    ),
-                                    onTap: () {
-                                      HapticFeedback.selectionClick();
-                                      setState(
-                                        () => _isPackDeckExpanded =
-                                            !_isPackDeckExpanded,
-                                      );
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 6,
-                                      ),
-                                      child: Icon(
-                                        _isPackDeckExpanded
-                                            ? Icons.keyboard_arrow_up_rounded
-                                            : Icons.keyboard_arrow_down_rounded,
-                                        size: 16,
-                                        color: StradioColors.textOnDark,
-                                      ),
+                                        Center(
+                                          child: Container(
+                                            width: 1,
+                                            height: 16,
+                                            color: Colors.white.withValues(
+                                              alpha: 0.18,
+                                            ),
+                                          ),
+                                        ),
+                                        InkWell(
+                                          key: const Key(
+                                            'pre_run_timbre_dropdown_button',
+                                          ),
+                                          borderRadius:
+                                              const BorderRadius.horizontal(
+                                                right: Radius.circular(999),
+                                              ),
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            setState(
+                                              () => _isPackDeckExpanded =
+                                                  !_isPackDeckExpanded,
+                                            );
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 13,
+                                              vertical: 12,
+                                            ),
+                                            child: Icon(
+                                              _isPackDeckExpanded
+                                                  ? Icons
+                                                        .keyboard_arrow_up_rounded
+                                                  : Icons
+                                                        .keyboard_arrow_down_rounded,
+                                              size: 18,
+                                              color: StradioColors.textOnDark,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -795,7 +835,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                           valueListenable: _audioEngine.isPreviewingNotifier,
                           // Its room is always there, so the card stays put.
                           builder: (_, previewing, _) => SizedBox(
-                            height: 9,
+                            height: 6,
                             child: AnimatedSwitcher(
                               duration: StradioMotion.reduced(context)
                                   ? Duration.zero
@@ -814,118 +854,126 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
 
                 // Right Bento Card: Cadence (tappable -> Run & Rhythm Target)
                 Expanded(
-                  child: GlassSurface.inset(
-                    borderRadius: BorderRadius.circular(24),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(22),
-                        onTap: _openTargetCalibration,
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      isId ? 'Kadens' : 'Cadence',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: StradioTypography.metricLabel(
-                                        color: StradioColors.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: StradioColors.glowVioletSoft,
-                                      borderRadius: BorderRadius.circular(
-                                        StradioRadii.full,
-                                      ),
-                                    ),
-                                    child: RollingNumber(
-                                      '${syncIntegrity.round()}% Lock',
-                                      delay: _sheetGone,
-                                      style: StradioTypography.microCap(
-                                        color: StradioColors.twilightPlum,
-                                      ).copyWith(fontSize: 8.5),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
+                  child: PressScale(
+                    scale: 0.98,
+                    child: GlassSurface.inset(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(22),
+                          onTap: _openTargetCalibration,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    RollingNumber(
-                                      '$targetSpm',
-                                      delay: _sheetGone,
-                                      style: StradioTypography.metricHero(
-                                        fontSize: 38,
-                                      ).copyWith(fontWeight: FontWeight.w700),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          isId ? 'Kadensi' : 'Cadence',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: StradioTypography.metricLabel(
+                                            color: StradioColors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                     const SizedBox(width: 4),
-                                    Text(
-                                      'spm',
-                                      style: StradioTypography.metricLabel(),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: StradioColors.glowVioletSoft,
+                                        borderRadius: BorderRadius.circular(
+                                          StradioRadii.full,
+                                        ),
+                                      ),
+                                      child: RollingNumber(
+                                        isId
+                                            ? '${syncIntegrity.round()}% cocok'
+                                            : '${syncIntegrity.round()}% match',
+                                        delay: _sheetGone,
+                                        style: StradioTypography.microCap(
+                                          color: StradioColors.twilightPlum,
+                                        ).copyWith(letterSpacing: 0),
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(height: 6),
-                              const SizedBox(
-                                height: 26,
-                                child: CustomPaint(
-                                  painter: _MiniCadencePulsePainter(),
+                                const SizedBox(height: 6),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
+                                    textBaseline: TextBaseline.alphabetic,
+                                    children: [
+                                      RollingNumber(
+                                        '$targetSpm',
+                                        delay: _sheetGone,
+                                        style: StradioTypography.metricHero(
+                                          fontSize: 38,
+                                        ).copyWith(fontWeight: FontWeight.w700),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'spm',
+                                        style: StradioTypography.metricLabel(),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 6),
-                              const Divider(
-                                height: 1,
-                                color: StradioColors.borderSubtle,
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'Pace sync',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: StradioTypography.metricLabel()
-                                          .copyWith(fontSize: 10),
-                                    ),
+                                const SizedBox(height: 6),
+                                const SizedBox(
+                                  height: 26,
+                                  child: CustomPaint(
+                                    painter: _MiniCadencePulsePainter(),
                                   ),
-                                  const SizedBox(width: 4),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      '${StradioSoundPack.formatPace(_targetPaceSec)} /km',
-                                      style: StradioTypography.pillBadge(
-                                        color: StradioColors.textPrimary,
-                                      ).copyWith(fontSize: 11.5),
+                                ),
+                                const SizedBox(height: 6),
+                                const Divider(
+                                  height: 1,
+                                  color: StradioColors.borderSubtle,
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        'Target pace',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: StradioTypography.metricLabel()
+                                            .copyWith(fontSize: 11),
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                    const SizedBox(width: 4),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '${StradioSoundPack.formatPace(_targetPaceSec)} /km',
+                                        style: StradioTypography.pillBadge(
+                                          color: StradioColors.textPrimary,
+                                        ).copyWith(fontSize: 12),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -935,36 +983,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
               ],
             ),
           ),
-          const SizedBox(height: 10),
-
-          // Sensor Active Status Line
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 5,
-                height: 5,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: StradioColors.sonicCoral,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  isId
-                      ? 'Sensor gerak 100 Hz aktif dan tersinkron.'
-                      : '100 Hz motion sensor active and synced.',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: StradioTypography.metricLabel(
-                    color: StradioColors.midnight.withValues(alpha: 0.86),
-                  ).copyWith(fontSize: 10.5),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
 
           SwipeToConfirm(
             key: const Key('swipe_to_start_pill'),
@@ -1199,19 +1218,22 @@ class _FrostedCircleIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: GlassSurface(
-        backdrop: GlassBackdrop.runnerPhoto,
-        borderRadius: BorderRadius.circular(StradioRadii.full),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: buttonKey,
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 42,
-              height: 42,
-              child: Icon(icon, size: 19, color: StradioColors.textPrimary),
+      child: PressScale(
+        scale: 0.94,
+        child: GlassSurface(
+          backdrop: GlassBackdrop.runnerPhoto,
+          borderRadius: BorderRadius.circular(StradioRadii.full),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: buttonKey,
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(icon, size: 19, color: StradioColors.textPrimary),
+              ),
             ),
           ),
         ),

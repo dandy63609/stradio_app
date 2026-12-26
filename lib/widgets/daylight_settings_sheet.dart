@@ -6,6 +6,7 @@ import '../models/experiment_models.dart';
 import '../theme/stradio_theme.dart';
 import 'glass_surface.dart';
 import 'motion/glass_lens.dart';
+import 'motion/motion.dart';
 
 /// Compact Daylight Settings Sheet reachable from Surface 1 top-right icon.
 ///
@@ -37,6 +38,7 @@ class DaylightSettingsSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: StradioMotion.sheet,
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: double.infinity),
       builder: (_) => DaylightSettingsSheet(
@@ -303,12 +305,14 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  SizedBox(
-                    height: 54,
-                    child: OutlinedButton(
-                      key: const Key('settings_save_height_button'),
-                      onPressed: _saveHeight,
-                      child: Text(s.saveLabel),
+                  PressScale(
+                    child: SizedBox(
+                      height: 54,
+                      child: OutlinedButton(
+                        key: const Key('settings_save_height_button'),
+                        onPressed: _saveHeight,
+                        child: Text(s.saveLabel),
+                      ),
                     ),
                   ),
                 ],

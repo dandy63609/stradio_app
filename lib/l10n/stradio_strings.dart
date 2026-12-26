@@ -47,7 +47,6 @@ abstract class StradioStrings {
   String get earphonesTitle;
   String get earphonesBody;
   String get earphonesPrimaryAction;
-  String get earphonesLaterAction;
 
   // --- Surface 1: Pre-Run Ignition ---
   String get soundPacksHeading;
@@ -188,14 +187,11 @@ abstract class StradioStrings {
 
   // --- Sensor Calibration Sheet (Mockup 09) ---
   String get sensorCalibrationTitle;
-  String get sensorCalibrationSubtitle;
-  String get sensorSyncedBadge;
   String get strideSensitivityLabel;
-  String get audioSyncLatencyLabel;
-  String get cadenceLockWindowLabel;
-  String get adaptiveSpatialEqTitle;
-  String get adaptiveSpatialEqSubtitle;
   String get applyAndCalibrateAction;
+  String get sensitivityLowLabel;
+  String get sensitivityHighLabel;
+  String get sensitivityHint;
   String get resetAction;
   String get sensorActiveTitle;
   String get sensorActiveBody;

@@ -196,6 +196,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
                       _TapArea(
                         buttonKey: const Key('start_new_run_button'),
                         rect: summaryNewRunButton,
+                      dark: true,
                         label: s.startNewRunAction,
                         onTap: _saving ? null : _saveAndStartNewRun,
                       ),
@@ -233,12 +234,16 @@ class _TapArea extends StatelessWidget {
     required this.rect,
     required this.label,
     required this.onTap,
+    this.dark = false,
   });
 
   final Key buttonKey;
   final Rect rect;
   final String label;
   final VoidCallback? onTap;
+
+  /// The painted button is dark, so a touch lights it up.
+  final bool dark;
 
   @override
   Widget build(BuildContext context) {
@@ -252,6 +257,7 @@ class _TapArea extends StatelessWidget {
           child: InkWell(
             key: buttonKey,
             borderRadius: BorderRadius.circular(StradioRadii.full),
+            highlightColor: dark ? const Color(0x33FFFFFF) : null,
             onTap: onTap,
           ),
         ),

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
@@ -64,7 +65,8 @@ class ShareStudioScreen extends StatefulWidget {
   State<ShareStudioScreen> createState() => _ShareStudioScreenState();
 }
 
-class _ShareStudioScreenState extends State<ShareStudioScreen> {
+class _ShareStudioScreenState extends State<ShareStudioScreen>
+    with SingleTickerProviderStateMixin {
   final GlobalKey _captureKey = GlobalKey();
   final ImagePicker _picker = ImagePicker();
 
@@ -77,6 +79,14 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   List<Color>? _customGradientColors;
 
   Offset _cardOffset = Offset.zero;
+
+  /// Where the finger wants the card. Past the limits the card follows less.
+  Offset _pull = Offset.zero;
+
+  /// Brings the card back, from wherever it is.
+  late final AnimationController _settle = AnimationController.unbounded(
+    vsync: this,
+  );
   double _cardScale = 1.0;
   double _scaleStartValue = 1.0;
 
@@ -107,6 +117,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   @override
   void dispose() {
     _savedTimer?.cancel();
+    _settle.dispose();
     super.dispose();
   }
 
@@ -120,12 +131,52 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
   bool get _hasTransform =>
       _cardOffset != Offset.zero || (_cardScale - 1.0).abs() > 0.01;
 
+  static double _softly(double value, double limit) => value.abs() <= limit
+      ? value
+      : value.sign *
+            (limit + StradioMotion.rubberBand(value.abs() - limit, limit));
+
   void _resetTransform() {
     HapticFeedback.selectionClick();
-    setState(() {
-      _cardOffset = Offset.zero;
-      _cardScale = 1.0;
+    _moveCard(Offset.zero, 1);
+  }
+
+  void _settleCard() {
+    final inside = Offset(
+      _cardOffset.dx.clamp(-120.0, 120.0),
+      _cardOffset.dy.clamp(-160.0, 160.0),
+    );
+    if (inside != _cardOffset) _moveCard(inside, _cardScale);
+  }
+
+  void _moveCard(Offset offset, double scale) {
+    final fromOffset = _cardOffset;
+    final fromScale = _cardScale;
+    if (StradioMotion.reduced(context)) {
+      setState(() {
+        _cardOffset = offset;
+        _cardScale = scale;
+      });
+      return;
+    }
+    void step() => setState(() {
+      _cardOffset = Offset.lerp(fromOffset, offset, _settle.value)!;
+      _cardScale = ui.lerpDouble(fromScale, scale, _settle.value)!;
     });
+    _settle
+      ..stop()
+      ..value = 0
+      ..addListener(step)
+      ..animateWith(
+        SpringSimulation(
+          StradioMotion.rest,
+          0,
+          1,
+          0,
+          tolerance: const Tolerance(distance: 0.0005, velocity: 0.005),
+          snapToEnd: true,
+        ),
+      ).whenCompleteOrCancel(() => _settle.removeListener(step));
   }
 
   Future<void> _showPhotoSourceChooser() async {
@@ -134,6 +185,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: StradioMotion.sheet,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
@@ -272,6 +324,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: StradioMotion.sheet,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) => SafeArea(
           child: Padding(
@@ -498,12 +551,14 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
         _statusIsError = false;
         _saved = true;
       });
+      unawaited(HapticFeedback.successNotification());
       _savedTimer?.cancel();
       _savedTimer = Timer(const Duration(milliseconds: 1800), () {
         if (mounted) setState(() => _saved = false);
       });
     } on Object catch (error) {
       debugPrint('Save failed: $error');
+      unawaited(HapticFeedback.errorNotification());
       if (!mounted) return;
       setState(() {
         _statusMessage = s.saveFailedMessage;
@@ -557,6 +612,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
       });
     } on Object catch (error) {
       debugPrint('Share failed: $error');
+      unawaited(HapticFeedback.errorNotification());
       if (!mounted) return;
       setState(() {
         _statusMessage = StradioStrings.of(widget.language).shareFailedMessage;
@@ -624,17 +680,18 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                               borderRadius: BorderRadius.circular(
                                 StradioRadii.full,
                               ),
-                              padding: const EdgeInsets.all(4),
+                              padding: EdgeInsets.zero,
                               child: GlassLensRow(
                                 expand: true,
+                                inset: 4,
                                 selected: isPhotoGlass ? 1 : 0,
                                 children: [
                                   GlassLensChoice(
                                     key: const Key('share_mode_sticker_tab'),
                                     label: s.transparentStickerTab,
                                     selected: !isPhotoGlass,
-                                    height: 36,
-                                    padding: 8,
+                                    height: 44,
+                                    padding: 10,
                                     onTap: () => setState(() {
                                       _mode =
                                           ShareExportMode.transparentSticker;
@@ -647,8 +704,8 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                                     ),
                                     label: s.photoGlassTab,
                                     selected: isPhotoGlass,
-                                    height: 36,
-                                    padding: 8,
+                                    height: 44,
+                                    padding: 10,
                                     onTap: () => setState(() {
                                       _mode = ShareExportMode.photoGlass;
                                       _statusMessage = null;
@@ -684,12 +741,13 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                           borderRadius: BorderRadius.circular(
                             StradioRadii.full,
                           ),
-                          padding: const EdgeInsets.all(4),
+                          padding: EdgeInsets.zero,
                           child: isPhotoGlass
                               ? GlassLensRow(
                                   key: const ValueKey(
                                     ShareExportMode.photoGlass,
                                   ),
+                                  inset: 4,
                                   selected: _photoTemplate.index,
                                   children: [
                                     for (final id
@@ -698,8 +756,8 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                                         key: Key('share_template_${id.name}'),
                                         label: id.label,
                                         selected: _photoTemplate == id,
-                                        height: 32,
-                                        padding: 13,
+                                        height: 44,
+                                        padding: 16,
                                         onTap: () => setState(() {
                                           _photoTemplate = id;
                                           _statusMessage = null;
@@ -711,6 +769,7 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                                   key: const ValueKey(
                                     ShareExportMode.transparentSticker,
                                   ),
+                                  inset: 4,
                                   selected: _stickerTemplate.index,
                                   children: [
                                     for (final id in StickerTemplateId.values)
@@ -718,8 +777,8 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
                                         key: Key('share_template_${id.name}'),
                                         label: id.label,
                                         selected: _stickerTemplate == id,
-                                        height: 32,
-                                        padding: 13,
+                                        height: 44,
+                                        padding: 16,
                                         onTap: () => setState(() {
                                           _stickerTemplate = id;
                                           _statusMessage = null;
@@ -861,13 +920,16 @@ class _ShareStudioScreenState extends State<ShareStudioScreen> {
     final draggableScalableCard = GestureDetector(
       key: const Key('photo_glass_drag_handle'),
       behavior: HitTestBehavior.opaque,
-      onScaleStart: (_) => _scaleStartValue = _cardScale,
+      onScaleStart: (_) {
+        _settle.stop();
+        _scaleStartValue = _cardScale;
+        _pull = _cardOffset;
+      },
+      onScaleEnd: (_) => _settleCard(),
       onScaleUpdate: (details) {
         setState(() {
-          _cardOffset = Offset(
-            (_cardOffset.dx + details.focalPointDelta.dx).clamp(-120.0, 120.0),
-            (_cardOffset.dy + details.focalPointDelta.dy).clamp(-160.0, 160.0),
-          );
+          _pull += details.focalPointDelta;
+          _cardOffset = Offset(_softly(_pull.dx, 120), _softly(_pull.dy, 160));
           if (details.scale != 1.0) {
             _cardScale = (_scaleStartValue * details.scale).clamp(0.65, 1.45);
           }
@@ -1295,17 +1357,21 @@ class _DarkGlassCircleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: _DarkGlassContainer(
-        highContrast: highContrast,
-        borderRadius: BorderRadius.circular(StradioRadii.full),
-        padding: EdgeInsets.zero,
-        child: InkWell(
+      child: PressScale(
+        scale: 0.94,
+        enabled: onTap != null,
+        child: _DarkGlassContainer(
+          highContrast: highContrast,
           borderRadius: BorderRadius.circular(StradioRadii.full),
-          onTap: onTap,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(icon, size: 17, color: iconColor),
+          padding: EdgeInsets.zero,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(StradioRadii.full),
+            onTap: onTap,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(icon, size: 19, color: iconColor),
+            ),
           ),
         ),
       ),
@@ -1358,16 +1424,21 @@ class _CompactTextTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: StradioTypography.microCap(color: StradioColors.textOnDark)
-                  .copyWith(fontSize: 10),
+                  .copyWith(letterSpacing: 0),
             ),
           ),
         ],
       ),
     );
 
-    return GestureDetector(
-      onTap: onTap,
-      child: highContrast ? tile : ClipRRect(borderRadius: radius, child: tile),
+    return PressScale(
+      scale: 0.94,
+      child: GestureDetector(
+        onTap: onTap,
+        child: highContrast
+            ? tile
+            : ClipRRect(borderRadius: radius, child: tile),
+      ),
     );
   }
 }
@@ -1386,22 +1457,25 @@ class _AssetBackdropTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 50,
-        height: 54,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected
-                ? StradioColors.sonicCoral
-                : Colors.white.withValues(alpha: 0.24),
-            width: selected ? 2.0 : 1.0,
+    return PressScale(
+      scale: 0.94,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 50,
+          height: 54,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? StradioColors.sonicCoral
+                  : Colors.white.withValues(alpha: 0.24),
+              width: selected ? 2.0 : 1.0,
+            ),
           ),
+          clipBehavior: Clip.antiAlias,
+          child: Image.asset(assetPath, fit: BoxFit.cover),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Image.asset(assetPath, fit: BoxFit.cover),
       ),
     );
   }
@@ -1430,26 +1504,29 @@ class _GradientIconTile extends StatelessWidget {
         ? StradioColors.midnight
         : StradioColors.textOnDark;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 50,
-        height: 54,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: colors,
+    return PressScale(
+      scale: 0.94,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 50,
+          height: 54,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
+            border: Border.all(
+              color: selected
+                  ? StradioColors.sonicCoral
+                  : Colors.white.withValues(alpha: 0.24),
+              width: selected ? 2.0 : 1.0,
+            ),
           ),
-          border: Border.all(
-            color: selected
-                ? StradioColors.sonicCoral
-                : Colors.white.withValues(alpha: 0.24),
-            width: selected ? 2.0 : 1.0,
-          ),
+          child: Center(child: Icon(icon, size: 20, color: iconColor)),
         ),
-        child: Center(child: Icon(icon, size: 20, color: iconColor)),
       ),
     );
   }
@@ -1471,7 +1548,7 @@ class _SwatchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 36,
+      height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: PhotoBackdropPreset.customPaletteColors.length,
@@ -1483,8 +1560,8 @@ class _SwatchRow extends StatelessWidget {
             key: Key('${keyPrefix}_$index'),
             onTap: () => onSelect(color),
             child: Container(
-              width: 34,
-              height: 34,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: color,

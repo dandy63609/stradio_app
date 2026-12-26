@@ -225,7 +225,7 @@ void main() {
       await tester.tap(find.byKey(const Key('leave_run_keep_button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('leave_run_dialog')), findsNothing);
-      expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+      expect(find.byKey(const Key('hold_to_end_run_button')), findsOneWidget);
       expect(audio.isSessionActive, isTrue);
     });
 
@@ -435,10 +435,10 @@ void main() {
       await tester.pumpAndSettle();
       focus.send!(AudioFocusEvent.earphonesRemoved);
       await tester.pump();
-      await tester.tap(find.text('MUSIC PAUSED • TAP TO PLAY'));
+      await tester.tap(find.text('Music paused. Tap to play'));
       await tester.pump();
       expect(audio.isMusicInterrupted, isFalse);
-      expect(find.text('MUSIC PAUSED • TAP TO PLAY'), findsNothing);
+      expect(find.text('Music paused. Tap to play'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(settled);
     });
@@ -697,7 +697,7 @@ void main() {
           Offset(size.width, 0),
         );
         await tester.pumpAndSettle();
-        expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+        expect(find.byKey(const Key('hold_to_end_run_button')), findsOneWidget);
         expect(tester.takeException(), isNull, reason: 'run $size $textScale');
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 2));
@@ -766,6 +766,78 @@ void main() {
         expect(find.byType(AlertDialog), findsNothing);
       },
     );
+  });
+
+  testWidgets('Text is large enough to read, buttons large enough to hit', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 740);
+
+    void check(List<String> buttons) {
+      for (final element in find.byType(RichText).evaluate()) {
+        final text = element.widget as RichText;
+        final size = text.text.style?.fontSize;
+        // Icons are text as well, but they have a size of their own.
+        if (size == null || text.text.style?.fontFamily == 'MaterialIcons') {
+          continue;
+        }
+        expect(size, greaterThanOrEqualTo(11), reason: text.text.toPlainText());
+      }
+      for (final key in buttons) {
+        final size = tester.getSize(find.byKey(Key(key)));
+        expect(size.shortestSide, greaterThanOrEqualTo(44), reason: key);
+      }
+    }
+
+    await tester.pumpWidget(
+      StradioApp(
+        store: _MemoryStore(),
+        recordingService: _sensor(),
+        postHogService: _telemetry(),
+        foregroundNotificationService: NoopForegroundNotificationService(),
+        audioEngine: StradioAudioEngine.noop(),
+        showFirstLaunchModal: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    check([
+      'pre_run_settings_button',
+      'pre_run_sensor_button',
+      'pre_run_preview_audio_button',
+      'pre_run_timbre_dropdown_button',
+      'swipe_to_start_pill',
+    ]);
+
+    await tester.tap(find.byKey(const Key('pre_run_sensor_button')));
+    await tester.pumpAndSettle();
+    check([
+      'target_calibration_close_button',
+      'target_distance_chip_5',
+      'target_lock_optimal_pace_button',
+      'target_calibration_apply_button',
+    ]);
+    await tester.tap(find.byKey(const Key('target_calibration_close_button')));
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const Key('swipe_to_start_pill')),
+      const Offset(360, 0),
+    );
+    await tester.pumpAndSettle();
+    check([
+      'active_run_sensor_button',
+      'sound_pack_selector_button',
+      'pause_resume_run_button',
+      'hold_to_end_run_button',
+    ]);
+    await tester.tap(find.byKey(const Key('active_run_sensor_button')));
+    await tester.pumpAndSettle();
+    check(['sensor_apply_calibrate_button', 'sensor_reset_button']);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
   });
 
   group('iPhone', () {
@@ -1015,7 +1087,7 @@ void main() {
             Offset(size.width, 0),
           );
           await tester.pumpAndSettle();
-          expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+          expect(find.byKey(const Key('hold_to_end_run_button')), findsOneWidget);
           await expectReachable('sound_pack_selector_button');
 
           // Swiping from the left edge goes back on iPhone. Not during a run.
@@ -1024,7 +1096,7 @@ void main() {
             const Offset(300, 0),
           );
           await tester.pumpAndSettle();
-          expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+          expect(find.byKey(const Key('hold_to_end_run_button')), findsOneWidget);
 
           await expectReachable('hold_to_end_run_button');
           final hold = await tester.startGesture(

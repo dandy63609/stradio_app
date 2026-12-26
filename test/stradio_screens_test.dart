@@ -87,7 +87,7 @@ void main() {
           find.byKey(const Key('earphones_recommendation_modal')),
           findsOneWidget,
         );
-        expect(find.text('Use Earphones for Full Immersion'), findsOneWidget);
+        expect(find.text('Sounds best with earphones'), findsOneWidget);
         expect(find.text('Recommended'), findsOneWidget);
 
         await tester.tap(
@@ -123,7 +123,7 @@ void main() {
 
         // Default targets: 6:00 /km & Pace sync row
         expect(find.text('6:00 /km'), findsOneWidget);
-        expect(find.text('Pace sync'), findsOneWidget);
+        expect(find.text('Target pace'), findsOneWidget);
 
         // Open Run & Rhythm Target glassmorphism sheet via top-right tune button
         await tester.tap(find.byKey(const Key('pre_run_sensor_button')));
@@ -132,8 +132,7 @@ void main() {
           find.byKey(const Key('target_calibration_sheet')),
           findsOneWidget,
         );
-        expect(find.text('Run & Rhythm Target'), findsOneWidget);
-        expect(find.text('TEMPO MATCH'), findsOneWidget);
+        expect(find.text('Run target'), findsOneWidget);
 
         // Verify Sync Integrity pod & Lock Optimal Pace button before adjusting sliders
         expect(
@@ -250,7 +249,7 @@ void main() {
 
         // Surface 2: Active Run Cadence Monolith (Card 10 / Foto 4)
         expect(find.text('Stradio'), findsOneWidget);
-        expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+        expect(find.text('Hold to finish'), findsOneWidget);
         expect(find.byKey(const Key('active_run_glass_lens')), findsOneWidget);
         expect(find.byKey(const Key('active_run_bottom_dock')), findsOneWidget);
         expect(find.byKey(const Key('active_run_pace_value')), findsOneWidget);
@@ -278,7 +277,7 @@ void main() {
         await tester.tap(find.byKey(const Key('hold_to_end_run_button')));
         await tester.pump();
         expect(find.text('Hold 1.5s to end'), findsOneWidget);
-        expect(find.text('CADENCE MONOLITH'), findsOneWidget);
+        expect(find.byKey(const Key('active_run_bottom_dock')), findsOneWidget);
 
         // Hold for 1.5s -> completes session and opens Surface 3 (Cadence Summary)
         final holdCenter = tester.getCenter(
@@ -397,7 +396,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Standby'), findsOneWidget);
+        expect(find.text('No sensor'), findsOneWidget);
         expect(
           find.byKey(const Key('simulate_stride_banner_button')),
           findsOneWidget,
@@ -409,29 +408,17 @@ void main() {
         await tester.pump();
         expect(find.text('1'), findsOneWidget);
 
-        // Open Mockup 09 Sensor Calibration sheet and verify all 4 parameter controls
+        // Open the sensor sheet: it says what is wrong and offers the sensitivity
         await tester.tap(find.byKey(const Key('active_run_sensor_button')));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('sensor_calibration_sheet')),
           findsOneWidget,
         );
-        expect(find.text('Sensor Calibration'), findsOneWidget);
-        expect(find.text('Motion sensor unavailable'), findsOneWidget);
+        expect(find.text('Motion sensor'), findsOneWidget);
+        expect(find.text('Not available on this phone right now.'), findsOneWidget);
         expect(
           find.byKey(const Key('sensor_sensitivity_slider')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('sensor_latency_ultraLow')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('sensor_cadence_window_slider')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('sensor_spatial_eq_switch')),
           findsOneWidget,
         );
         expect(
@@ -529,7 +516,7 @@ void main() {
 
         foreground.simulateNotificationAction('pause_resume');
         await tester.pump();
-        expect(find.text('PAUSED'), findsOneWidget);
+        expect(find.text('Paused'), findsOneWidget);
         expect(audioEngine.isPaused, isTrue);
 
         foreground.simulateNotificationAction('pause_resume');

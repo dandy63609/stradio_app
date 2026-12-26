@@ -479,12 +479,17 @@ class _RenderGlassPanel extends RenderProxyBox {
       );
       return;
     }
+    // Large panels are made of thicker glass: they carry small text, and the
+    // dark runner behind them must not swallow it.
+    final thick = size.height > 300;
     wash(
-      const LinearGradient(
+      LinearGradient(
         begin: begin,
         end: end,
-        stops: [0, 0.42, 1],
-        colors: [Color(0x7AFFFDF9), Color(0x4AF7F2EB), Color(0x7AF7F2EB)],
+        stops: const [0, 0.42, 1],
+        colors: thick
+            ? const [Color(0xC2FFFDF9), Color(0xB0F9F5EF), Color(0xC2F7F2EB)]
+            : const [Color(0x7AFFFDF9), Color(0x5EF7F2EB), Color(0x7AF7F2EB)],
       ),
     );
     // A breath of violet and rose, as light splits inside thick glass.

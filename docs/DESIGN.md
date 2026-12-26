@@ -15,11 +15,11 @@ colors:
   border-subtle: '#DFD9CE'
   border-focus: '#46509E'
   text-primary: '#191923'
-  text-secondary: '#625D72'
-  text-muted: '#625D72'
+  text-secondary: '#4F4A60'
+  text-muted: '#4F4A60'
   text-on-dark: '#F5F0E8'
   text-plum: '#46509E'
-  text-accent-deep: '#B53D28'
+  text-accent-deep: '#A83621'
   glow-coral-soft: 'rgba(255, 118, 95, 0.14)'
   glow-violet-soft: 'rgba(169, 149, 219, 0.14)'
 typography:
@@ -192,7 +192,7 @@ The light-mode palette rebalances the official STRADIO Brand Identity System (`S
 - **Text Secondary & Muted (`#625D72`)** (`{colors.text-secondary}` / `{colors.text-muted}`):
   - *Purpose:* Used for the second line of dual-tone stacked titles (`Stride / Rhythm`), metric labels (`Pace sync`, `Step latency`), and axis timestamps. Verified at `5.56:1` against `{colors.warm-ivory}`, `5.90:1` against `{colors.surface-card}`, and `5.00:1` against `{colors.surface-recessed}` (passing WCAG AA `4.5:1` for all text sizes).
 - **Sonic Coral (`#FF765F`)** (`{colors.sonic-coral}`):
-  - *Purpose:* Kinetic footstep strike indicator inside the visualizer, active state dots (`5px`), and progress ring fill during the hold-to-end gesture. Never used for small body text on light backgrounds (`2.31:1`); when a coral text accent is needed on light surfaces, use **Deep Coral (`#B53D28`)** (`{colors.text-accent-deep}`, verified at `5.05:1` WCAG AA).
+  - *Purpose:* Kinetic footstep strike indicator inside the visualizer, active state dots (`5px`), and progress ring fill during the hold-to-end gesture. Never used for small body text on light backgrounds (`2.31:1`); when a coral text accent is needed on light surfaces, use **Deep Coral (`#A83621`)** (`{colors.text-accent-deep}`, verified at `5.68:1` WCAG AA).
 - **Rhythm Violet (`#A995DB`)** & **Twilight Plum (`#46509E`)** (`{colors.rhythm-violet}` / `{colors.twilight-plum}`):
   - *Purpose:* Harmonic cadence bars, refracted background soundwaves, and focus rings (`#46509E` delivers `6.38:1` against `#F5F0E8`).
 
@@ -281,7 +281,7 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
 - **Compact Active Header Controls:** Left `Stradio` brand lockup; right live duration badge (`LIVE • 32:14`) paired with two compact frosted circular action buttons (`>= 44x44 dp` touch target):
   - **Sound Pack Picker (`graphic_eq`):** Zero-interruption mid-run switching across all 6 sound packs (`FR-4.2`) without resetting step count or timer.
   - **Pause / Resume (`pause` / `play_arrow`):** Smooth 800 ms audio fade-out and timer pause for crosswalks or water breaks.
-- **Dial Anatomy:** Outer `256px` cardinal orbit ring (`0° / N`, `90°`, `180° / S`, `270°`) with ultra-fine crosshairs, middle `208px` rotating dashed calibration ring with Sonic Coral and Twilight Plum cadence notches, and an inner `144px` frosted optical core ring housing a step-triggered Sonic Coral strike node. All three rings are strictly concentric. Multi-layered SVG / Canvas acoustic ribbon waves (`#FF765F` / `#B53D28` coral and `#46509E` / `#8C79BD` violet) sit behind the dial.
+- **Dial Anatomy:** Outer `256px` orbit ring without labels with ultra-fine crosshairs, middle `208px` rotating dashed calibration ring with Sonic Coral and Twilight Plum cadence notches, and an inner `144px` frosted optical core ring housing a step-triggered Sonic Coral strike node. All three rings are strictly concentric. Multi-layered SVG / Canvas acoustic ribbon waves (`#FF765F` / `#B53D28` coral and `#46509E` / `#8C79BD` violet) sit behind the dial.
 - **Step-Reactive Wave Physics:** The acoustic ribbon wave does **not** oscillate continuously while stationary. When idle (zero steps detected), all three ribbons rest as a calm, low-amplitude baseline (`~1.5px`, `35%` opacity). On every confirmed footstrike (`<30 ms`), wave energy spikes to `1.0` (amplitude expanding up to `36px`, opacity `100%`) and an expanding Sonic Coral shockwave ring radiates from the center strike node. If no subsequent step arrives, the wave decays smoothly back to the calm resting baseline over `~850 ms`.
 - **Update (dial):** `cadence_dial.dart` draws the dial as hairlines only, with no scale marks and no heavy glass disc, so the wave stays the focus. The status pill above the metrics fades out while steps come in, and returns when the app waits for steps, is paused, or has no sensor or music.
 
@@ -340,7 +340,7 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
   - **Outer Container:** Floating dialog card with `max-w-[340px]`, `24px` corner radius (`rounded-3xl`), `95%` opacity Surface Card fill (`#FAF7F2/95`), crisp `1px` translucent white rim (`rgba(255, 255, 255, 0.90)`), and soft ambient elevation (`shadow-2xl`).
   - **Hero Illustration Header:** `176px` height (`h-44`) top banner framed by an inner warm recessed ivory background (`#EAE4DC`), showcasing a floating daylight studio render of minimalist over-ear headphones encircled by kinetic coral and violet acoustic soundwave ribbons (Stitch asset ID `0ec12181bbb946bc8244cae5770ef349`).
   - **Top-Right Dismiss Button:** `28px` circular floating blur pill (`w-7 h-7 rounded-full bg-black/20 hover:bg-black/35 backdrop-blur-md`) with centered `15px` white `close` icon.
-  - **Title & Badge:** `18px` Sora semibold (`font-title-stacked-primary`, `#191923`, line-height `1.35`) headline reading `"Use Earphones for Full Immersion"`, flanked by a soft coral status badge `"Recommended"` (`bg-secondary-container/15 text-text-accent-deep`, `#B53D28`, `11px` font weight `600`).
+  - **Title & Badge:** `18px` Sora semibold (`font-title-stacked-primary`, `#191923`, line-height `1.35`) headline reading `"Sounds best with earphones"`, flanked by a soft coral status badge `"Recommended"` (`bg-secondary-container/15 text-text-accent-deep`, `#B53D28`, `11px` font weight `600`).
   - **Instructional Microcopy:** `13px` Inter regular (`font-body-subtle`, `#625D72`, line-height `1.5`) reading: `"For a better experience, please use your earphones or headphones so you can clearly hear adaptive tempo soundscapes and stride feedback."`
   - **Action Controls Cluster:** Horizontal two-action thumb dock:
     - *Primary Action:* `"I'm Wearing Earphones"` (`flex-1`, `44px` touch target, solid Midnight `#191923` capsule pill with `#F5F0E8` Warm Ivory text, font weight `500`, active scale `0.98`).
@@ -381,3 +381,13 @@ Three core geometric primitives map 1:1 to STRADIO's component roles:
 - **Why a single `Hold to finish` (`1.5s`) Obsidian pill paired with compact header `Sound Pack` and `Pause` icons?** Keeps the bottom thumb zone completely pocket-safe (preventing accidental run stops) while still honoring `FR-4.2` zero-interruption mid-run sound pack switching and traffic-light pauses in the top-right header.
 - **Why the Suspended Glass Deck with built-in `Audition` on Pre-Run Ignition?** Lets runners preview and switch across all 6 shipped sound packs (`BREAKBEAT FVNKY`, `LARI NGACIR`, `GBA_SAND_HOP`, `SQUID`, `SPONGE`, `RUBBER_BOUNCY`) right next to their `SPM TARGET` and `PACE SYNC` before swiping to start.
 - **Why show the Earphone Recommendation modal on every app launch?** Ensures every runner remembers to connect earphones or headphones before starting a run so Stradio's core adaptive audio value is never missed over muffled phone speakers.
+
+## Feel (follows Apple's design rules)
+
+- **Touch:** everything that can be tapped is at least `44` high and gives way (`0.94`-`0.98`) the moment the finger lands. No ripples.
+- **Text:** nothing below `11px`. Letter spacing follows the size: numbers `-3.5%`, headings `-1.5%`, small text `0`.
+- **Glass:** panels higher than `300px` are thicker, so text stays readable over the dark runner photo (at least `4.5:1` for labels).
+- **Movement:** springs without overshoot; a barely visible one (`0.8`) only for the glass lens and knob. A page closes into the button it came from. Past an end, things follow the finger less and less instead of stopping hard.
+- **Less motion:** changes fade instead of moving.
+- **Vibration:** light tick for a choice, "success" when a picture is saved, "error" when saving or sharing fails.
+- **Words:** plain language, no uppercase labels, no technical terms. A control or status is only shown when it does or measures something.

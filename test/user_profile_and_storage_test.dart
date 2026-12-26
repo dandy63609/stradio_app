@@ -22,12 +22,12 @@ void main() {
       expect(id.strideTitle, 'Langkah');
       expect(en.stepsCountLabel('2,450'), '2,450 steps');
       expect(id.stepsCountLabel('2,450'), '2,450 langkah');
-      expect(en.transparentStickerTab, 'Transparent Sticker');
-      expect(id.transparentStickerTab, 'Stiker Transparan');
+      expect(en.transparentStickerTab, 'Sticker');
+      expect(id.transparentStickerTab, 'Stiker');
       expect(en.addToStoryAction, 'Add to Story');
       expect(id.addToStoryAction, 'Tambah ke Story');
-      expect(en.shareRunRhythmTitle, 'Share Run Rhythm');
-      expect(id.shareRunRhythmTitle, 'Bagikan Ritme Lari');
+      expect(en.shareRunRhythmTitle, 'Share your run');
+      expect(id.shareRunRhythmTitle, 'Bagikan larimu');
       expect(en.holdStopCaption, 'HOLD STOP BUTTON TO CONCLUDE SESSION');
       expect(id.holdStopCaption, 'TAHAN TOMBOL STOP UNTUK MENGAKHIRI SESI');
       expect(en.analyticsOptInSubtitle.contains('UU PDP'), isFalse);

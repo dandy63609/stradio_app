@@ -15,12 +15,32 @@ class StradioMotion {
   static const Duration swap = Duration(milliseconds: 180);
   static const Duration unfold = Duration(milliseconds: 220);
 
-  /// About 0.28 s with a small overshoot.
+  /// Settles in about 0.3 s with a barely visible overshoot.
   static final SpringDescription glide = SpringDescription.withDampingRatio(
     mass: 1,
-    stiffness: 420,
-    ratio: 0.72,
+    stiffness: 440,
+    ratio: 0.8,
   );
+
+  /// For things that were not thrown: about 0.3 s, no overshoot at all.
+  static final SpringDescription rest = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 340,
+  );
+
+  /// Bottom sheets rise fast and come to rest softly, and leave quicker than
+  /// they came. While a finger drags a sheet, it follows the finger.
+  static const AnimationStyle sheet = AnimationStyle(
+    duration: Duration(milliseconds: 420),
+    reverseDuration: Duration(milliseconds: 260),
+    curve: Cubic(0.32, 0.72, 0, 1),
+    reverseCurve: Cubic(0.32, 0.72, 0, 1),
+  );
+
+  /// How far something follows a finger that pulls [beyond] its end: ever less,
+  /// so the end feels soft instead of stuck.
+  static double rubberBand(double beyond, double size) =>
+      beyond * size * 0.55 / (size + 0.55 * beyond.abs());
 
   static bool reduced(BuildContext context) =>
       MediaQuery.disableAnimationsOf(context);
@@ -28,10 +48,18 @@ class StradioMotion {
 
 /// Gives way a little under the finger. Works around any button.
 class PressScale extends StatefulWidget {
-  const PressScale({super.key, required this.child, this.enabled = true});
+  const PressScale({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.scale = 0.97,
+  });
 
   final Widget child;
   final bool enabled;
+
+  /// Large surfaces give way less than small ones.
+  final double scale;
 
   @override
   State<PressScale> createState() => _PressScaleState();
@@ -53,7 +81,7 @@ class _PressScaleState extends State<PressScale> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: pressed ? 0.97 : 1,
+        scale: pressed ? widget.scale : 1,
         duration: StradioMotion.press,
         curve: StradioMotion.out,
         child: widget.child,
@@ -71,21 +99,20 @@ class SwapFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: StradioMotion.reduced(context)
-        ? Duration.zero
-        : StradioMotion.swap,
+    duration: StradioMotion.swap,
     // Gone before the new one is readable, so words never lie on each other.
-    reverseDuration: StradioMotion.reduced(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 100),
+    reverseDuration: const Duration(milliseconds: 100),
     switchInCurve: StradioMotion.out,
     switchOutCurve: Curves.easeIn,
     transitionBuilder: (child, animation) => FadeTransition(
       opacity: animation,
-      child: ScaleTransition(
-        scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
-        child: child,
-      ),
+      // With less motion it only fades.
+      child: StradioMotion.reduced(context)
+          ? child
+          : ScaleTransition(
+              scale: Tween<double>(begin: 0.9, end: 1).animate(animation),
+              child: child,
+            ),
     ),
     child: child,
   );
@@ -105,41 +132,41 @@ class UnfoldingSpace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = StradioMotion.reduced(context)
-        ? Duration.zero
-        : StradioMotion.unfold;
-    // AnimatedSize does not take a duration of zero.
-    if (duration == Duration.zero) return child ?? const SizedBox.shrink();
+    const duration = StradioMotion.unfold;
+    final still = StradioMotion.reduced(context);
+    final content = AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: const Duration(milliseconds: 120),
+      switchInCurve: StradioMotion.out,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: alignment,
+        children: [
+          // Leaving content takes no room any more.
+          for (final old in previous)
+            Positioned(key: old.key, left: 0, right: 0, top: 0, child: old),
+          ?current,
+        ],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: AnimatedBuilder(
+          animation: animation,
+          builder: (_, child) => Transform.translate(
+            offset: Offset(0, still ? 0 : 6 * (1 - animation.value)),
+            child: child,
+          ),
+          child: child,
+        ),
+      ),
+      child: child ?? const SizedBox(width: double.infinity),
+    );
+    // With less motion the room is there at once and the content only fades.
+    if (still) return content;
     return AnimatedSize(
       duration: duration,
       curve: StradioMotion.out,
       alignment: alignment,
-      child: AnimatedSwitcher(
-        duration: duration,
-        reverseDuration: const Duration(milliseconds: 120),
-        switchInCurve: StradioMotion.out,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: alignment,
-          children: [
-            // Leaving content takes no room any more.
-            for (final old in previous)
-              Positioned(key: old.key, left: 0, right: 0, top: 0, child: old),
-            ?current,
-          ],
-        ),
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: AnimatedBuilder(
-            animation: animation,
-            builder: (_, child) => Transform.translate(
-              offset: Offset(0, 6 * (1 - animation.value)),
-              child: child,
-            ),
-            child: child,
-          ),
-        ),
-        child: child ?? const SizedBox(width: double.infinity),
-      ),
+      child: content,
     );
   }
 }

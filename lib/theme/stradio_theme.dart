@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 /// Dials: ENERGY 1 / RHYTHM 2 / MOTION 2.
 /// Fixed Daylight palette verified >= WCAG AA across all text pairings:
 /// - Midnight (#191923) on Warm Ivory (#F5F0E8): 15.37:1 (AAA)
-/// - Text Secondary (#625D72) on Warm Ivory (#F5F0E8): 5.56:1 (AA)
-/// - Deep Coral (#B53D28) on Warm Ivory (#F5F0E8): 5.05:1 (AA)
+/// - Text Secondary (#4F4A60) on Warm Ivory (#F5F0E8): 7.46:1 (AAA), and still
+///   readable where the dark runner photo shows through the glass
+/// - Deep Coral (#A83621) on Warm Ivory (#F5F0E8): 5.76:1 (AA)
 /// - Twilight Plum (#46509E) on Warm Ivory (#F5F0E8): 6.38:1 (AA)
 class StradioColors {
   const StradioColors._();
@@ -17,19 +18,21 @@ class StradioColors {
   static const Color surfaceRecessed = Color(0xFFEAE4DC);
   static const Color surfaceCard = Color(0xFFFAF7F2);
   static const Color surfaceGlass = Color(0xB8FAF7F2); // rgba(250,247,242,0.72)
-  static const Color surfaceGlassRim = Color(0xA6FFFFFF); // rgba(255,255,255,0.65)
+  static const Color surfaceGlassRim = Color(
+    0xA6FFFFFF,
+  ); // rgba(255,255,255,0.65)
   static const Color frostedPod = Color(0x73FFFFFF); // rgba(255,255,255,0.45)
 
   // --- Structure & Typography ---
   static const Color midnight = Color(0xFF191923);
   static const Color textPrimary = midnight;
-  static const Color textSecondary = Color(0xFF625D72);
+  static const Color textSecondary = Color(0xFF4F4A60);
   static const Color textOnDark = warmIvory;
   static const Color borderSubtle = Color(0xFFDFD9CE);
 
   // --- Sonic Accents ---
   static const Color sonicCoral = Color(0xFFFF765F);
-  static const Color textAccentDeep = Color(0xFFB53D28);
+  static const Color textAccentDeep = Color(0xFFA83621);
   static const Color rhythmViolet = Color(0xFFA995DB);
   static const Color twilightPlum = Color(0xFF46509E);
 
@@ -69,8 +72,13 @@ class StradioSpacing {
 }
 
 /// Exact typographic ramp from `docs/DESIGN.md` (Sora 500/600 + Inter 400/500).
+///
+/// The letter spacing follows the size: large numbers are set tighter, small
+/// text a little wider. Nothing on screen is smaller than [smallest].
 class StradioTypography {
   const StradioTypography._();
+
+  static const double smallest = 11;
 
   static const List<String> _fallback = ['Roboto', 'sans-serif'];
 
@@ -88,16 +96,15 @@ class StradioTypography {
   static TextStyle titleMuted({
     Color color = StradioColors.textSecondary,
     double fontSize = 28,
-  }) =>
-      TextStyle(
-        fontFamily: 'Sora',
-        fontFamilyFallback: _fallback,
-        fontWeight: FontWeight.w500,
-        fontSize: fontSize,
-        height: 32 / 28,
-        letterSpacing: -0.56,
-        color: color,
-      );
+  }) => TextStyle(
+    fontFamily: 'Sora',
+    fontFamilyFallback: _fallback,
+    fontWeight: FontWeight.w500,
+    fontSize: fontSize,
+    height: 32 / 28,
+    letterSpacing: fontSize * -0.02,
+    color: color,
+  );
 
   static TextStyle metricHero({
     Color color = StradioColors.textPrimary,
@@ -108,7 +115,7 @@ class StradioTypography {
     fontWeight: FontWeight.w500,
     fontSize: fontSize,
     height: 48 / 44,
-    letterSpacing: -1.32,
+    letterSpacing: fontSize * -0.035,
     color: color,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
@@ -122,7 +129,7 @@ class StradioTypography {
     fontWeight: FontWeight.w500,
     fontSize: fontSize,
     height: 32 / 28,
-    letterSpacing: -0.56,
+    letterSpacing: fontSize * -0.02,
     color: color,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
@@ -136,7 +143,7 @@ class StradioTypography {
     fontWeight: FontWeight.w600,
     fontSize: fontSize,
     height: 1.3,
-    letterSpacing: -0.2,
+    letterSpacing: fontSize * -0.015,
     color: color,
   );
 
@@ -224,7 +231,11 @@ class StradioTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: StradioColors.warmIvory,
       fontFamily: 'Inter',
-      splashFactory: InkSparkle.splashFactory,
+      // Answers the finger the moment it lands, without a ripple that is still
+      // running when the next screen is already there.
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: const Color(0x14191923),
       dividerColor: StradioColors.borderSubtle,
       appBarTheme: const AppBarTheme(
         backgroundColor: StradioColors.warmIvory,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/stradio_strings.dart';
 import '../theme/stradio_theme.dart';
 import 'glass_surface.dart';
+import 'motion/motion.dart';
 import 'sonic_ribbon_painter.dart';
 
 /// P0 First-Launch Audio Immersion Modal (`docs/PRD-MVP.md` FR-5.0 & Mockup #08).
@@ -185,61 +186,29 @@ class EarphonesRecommendationModal extends StatelessWidget {
                       const SizedBox(height: 10),
                       Text(
                         s.earphonesTitle,
-                        style: StradioTypography.headingSmall(fontSize: 17)
-                            .copyWith(letterSpacing: -0.4),
+                        style: StradioTypography.headingSmall(fontSize: 18),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         s.earphonesBody,
                         style: StradioTypography.body(
-                          fontSize: 13,
+                          fontSize: 14,
                           color: StradioColors.textPrimary.withValues(
-                            alpha: 0.82,
+                            alpha: 0.86,
                           ),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: 46,
-                              child: FilledButton(
-                                key: const Key(
-                                  'earphones_modal_primary_button',
-                                ),
-                                onPressed: onDismiss,
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                ),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(s.earphonesPrimaryAction),
-                                ),
-                              ),
-                            ),
+                      PressScale(
+                        child: SizedBox(
+                          height: 50,
+                          width: double.infinity,
+                          child: FilledButton(
+                            key: const Key('earphones_modal_primary_button'),
+                            onPressed: onDismiss,
+                            child: Text(s.earphonesPrimaryAction),
                           ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            height: 46,
-                            child: TextButton(
-                              key: const Key('earphones_modal_later_button'),
-                              onPressed: onDismiss,
-                              style: TextButton.styleFrom(
-                                foregroundColor: StradioColors.textPrimary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                textStyle: StradioTypography.buttonLabel(
-                                  color: StradioColors.textPrimary,
-                                ).copyWith(fontSize: 13),
-                              ),
-                              child: Text(s.earphonesLaterAction),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),

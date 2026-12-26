@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/stradio_theme.dart';
 
-/// Compass dial of the Active Run screen, with a wave that answers each step.
+/// Dial of the Active Run screen, with a wave that answers each step.
 ///
 /// The dial is only hairlines, so the wave stays the loudest thing on it. The
 /// rings are drawn once; only the wave and the turning ring move.
@@ -29,7 +29,6 @@ class CadenceDial extends StatelessWidget {
   static const double _maxRadius = 128;
 
   /// Room for the degree labels around the outer ring.
-  static const double _labelRoom = 14;
 
   @override
   Widget build(BuildContext context) {
@@ -49,18 +48,6 @@ class CadenceDial extends StatelessWidget {
                 child: CustomPaint(painter: _RingsPainter(radius)),
               ),
             ),
-            SizedBox(
-              width: (radius + _labelRoom) * 2,
-              height: (radius + _labelRoom) * 2,
-              child: const Stack(
-                children: [
-                  _DegreeLabel('0° / N', Alignment.topCenter),
-                  _DegreeLabel('90°', Alignment.centerRight),
-                  _DegreeLabel('180° / S', Alignment.bottomCenter),
-                  _DegreeLabel('270°', Alignment.centerLeft),
-                ],
-              ),
-            ),
             Positioned.fill(
               child: RepaintBoundary(
                 child: CustomPaint(
@@ -76,28 +63,6 @@ class CadenceDial extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-class _DegreeLabel extends StatelessWidget {
-  const _DegreeLabel(this.text, this.alignment);
-
-  final String text;
-  final Alignment alignment;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: alignment,
-      child: Text(
-        text,
-        // Part of the drawing, so it does not grow with the phone's text size.
-        textScaler: TextScaler.noScaling,
-        style: StradioTypography.metricLabel(
-          color: StradioColors.textSecondary.withValues(alpha: 0.8),
-        ).copyWith(fontSize: 9.5, letterSpacing: 0.9),
-      ),
     );
   }
 }

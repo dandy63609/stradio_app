@@ -22,6 +22,7 @@ import '../../theme/stradio_theme.dart';
 import '../../widgets/cadence_dial.dart';
 import '../../widgets/glass_action_track.dart';
 import '../../widgets/glass_surface.dart';
+import '../../widgets/motion/motion.dart';
 import '../../widgets/sensor_calibration_sheet.dart';
 import '../../widgets/stradio_loading.dart';
 import 'post_run_summary_screen.dart';
@@ -942,6 +943,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: StradioMotion.sheet,
       constraints: const BoxConstraints(maxWidth: double.infinity),
       builder: (sheetContext) {
         final bottomPadding = MediaQuery.paddingOf(sheetContext).bottom;
@@ -1161,10 +1163,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       ListenableBuilder(listenable: _numbers, builder: (_, _) => build());
 
   String _liveBadgeLabel(StradioStrings s) => switch (_streamState) {
-    _RunStreamState.running =>
-      'LIVE • ${_formatDuration(_activeDurationSeconds)}',
+    _RunStreamState.running => _formatDuration(_activeDurationSeconds),
     _RunStreamState.paused =>
-      '${s.pausedLabel} • ${_formatDuration(_activeDurationSeconds)}',
+      '${s.pausedLabel} ${_formatDuration(_activeDurationSeconds)}',
     _RunStreamState.connecting => s.calibratingLabel,
     _RunStreamState.sensorError => s.standbyLabel,
   };
@@ -1182,26 +1183,23 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         isMusicPaused
             ? s.musicPausedHint
             : hasCadence
-            ? 'ACTIVE • ${_audioEngine.activePack.title.toUpperCase()}'
-            : (isId ? 'IDLE • MULAI MELANGKAH' : 'IDLE • TAKE A STEP'),
+            ? _audioEngine.activePack.title
+            : (isId ? 'Mulai melangkah' : 'Start moving'),
         isMusicPaused
             ? StradioColors.statusPaused
             : hasCadence
             ? StradioColors.sonicCoral
             : StradioColors.textSecondary,
       ),
-      _RunStreamState.paused => (
-        s.pausedLabel.toUpperCase(),
-        StradioColors.statusPaused,
-      ),
+      _RunStreamState.paused => (s.pausedLabel, StradioColors.statusPaused),
       _RunStreamState.connecting => (
-        s.calibratingLabel.toUpperCase(),
+        s.calibratingLabel,
         StradioColors.twilightPlum,
       ),
       _RunStreamState.sensorError => (
         isId
-            ? 'STANDBY • KETUK DIAL UNTUK SIMULASI'
-            : 'IDLE • TAP DIAL TO SIMULATE STEP',
+            ? 'Tidak ada sensor. Ketuk untuk mencoba satu langkah'
+            : 'No sensor. Tap to try a step',
         StradioColors.textAccentDeep,
       ),
     };
@@ -1241,11 +1239,13 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                       ),
                     ),
                     const SizedBox(width: 7),
-                    Text(
-                      statusText,
-                      style: StradioTypography.microCap(
-                        color: StradioColors.textSecondary,
-                      ).copyWith(fontSize: 10),
+                    Flexible(
+                      child: Text(
+                        statusText,
+                        style: StradioTypography.microCap(
+                          color: StradioColors.textSecondary,
+                        ).copyWith(fontSize: 12, letterSpacing: 0),
+                      ),
                     ),
                   ],
                 ),
@@ -1276,7 +1276,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       children: [
         Expanded(
           child: _MonolithMetricItem(
-            label: s.distanceLabel.toUpperCase(),
+            label: s.distanceLabel,
             large: large,
             value: distanceKm.toStringAsFixed(2),
             unit: 'km',
@@ -1286,7 +1286,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         Expanded(
           child: _MonolithMetricItem(
             valueKey: const Key('active_run_pace_value'),
-            label: s.paceLabel.toUpperCase(),
+            label: s.paceLabel,
             large: large,
             value: paceText,
             unit: '/km',
@@ -1296,7 +1296,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
         Expanded(
           child: _MonolithMetricItem(
             valueKey: const Key('active_run_step_count'),
-            label: s.stepsLabel.toUpperCase(),
+            label: s.stepsLabel,
             large: large,
             value: _formatSteps(steps),
           ),
@@ -1374,9 +1374,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                               ),
                               onTap: _openSensorCalibrationSheet,
                               child: Container(
+                                height: 44,
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 6,
+                                  horizontal: 12,
                                 ),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(
@@ -1409,13 +1409,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                                           _liveBadgeLabel(s),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style:
-                                              StradioTypography.microCap(
-                                                color:
-                                                    StradioColors.textPrimary,
-                                              ).copyWith(
-                                                fontSize: roomy ? 10.5 : 9.5,
-                                              ),
+                                          style: StradioTypography.pillBadge(),
                                         ),
                                       ),
                                     ),
@@ -1451,7 +1445,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                 ),
                 const SizedBox(height: 10),
 
-                // 2. Cadence Monolith Hero Focus (72px Sora tabular)
+                // 2. The one loud number: live cadence
                 Column(
                   children: [
                     Row(
@@ -1465,37 +1459,32 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
                             liveSpm > 0 ? '${liveSpm.round()}' : '--',
                             key: const Key('active_run_cadence_monolith'),
                             style: StradioTypography.metricHero(fontSize: 72)
-                                .copyWith(letterSpacing: -3.6),
+                                .copyWith(letterSpacing: -3.2),
                           );
                         }),
                         const SizedBox(width: 8),
                         Text(
-                          'SPM',
+                          'spm',
                           style:
                               StradioTypography.pillBadge(
                                 color: StradioColors.textSecondary,
                               ).copyWith(
                                 fontSize: roomy ? 15 : 13,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.75,
+                                fontWeight: FontWeight.w500,
                               ),
                         ),
                       ],
                     ),
                     Text(
-                      'CADENCE MONOLITH',
-                      style:
-                          StradioTypography.microCap(
-                            color: StradioColors.textSecondary,
-                          ).copyWith(
-                            fontWeight: FontWeight.w400,
-                            letterSpacing: 1.3,
-                          ),
+                      isId ? 'Kadensi' : 'Cadence',
+                      style: StradioTypography.metricLabel().copyWith(
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
 
-                // 3. Compass rings + step-triggered wave
+                // 3. Rings + step-triggered wave
                 Expanded(
                   child: GestureDetector(
                     key: const Key('active_run_glass_lens'),
@@ -1632,19 +1621,29 @@ class _HeaderCompactIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: StradioColors.surfaceCard.withValues(alpha: 0.88),
-        shape: CircleBorder(
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.90)),
-        ),
-        child: InkWell(
-          key: buttonKey,
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 38,
-            height: 38,
-            child: Icon(icon, size: 18, color: StradioColors.textPrimary),
+      child: PressScale(
+        scale: 0.94,
+        child: Material(
+          color: StradioColors.surfaceCard.withValues(alpha: 0.88),
+          shape: CircleBorder(
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.90)),
+          ),
+          child: InkWell(
+            key: buttonKey,
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: SwapFade(
+                child: Icon(
+                  icon,
+                  key: ValueKey(icon),
+                  size: 20,
+                  color: StradioColors.textPrimary,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1674,8 +1673,9 @@ class _MonolithMetricItem extends StatelessWidget {
       children: [
         Text(
           label,
-          style: StradioTypography.microCap(color: StradioColors.textSecondary)
-              .copyWith(fontSize: large ? 11 : 9.5, letterSpacing: 0.55),
+          style: StradioTypography.metricLabel().copyWith(
+            fontSize: large ? 13 : 11,
+          ),
         ),
         const SizedBox(height: 3),
         FittedBox(
@@ -1696,7 +1696,7 @@ class _MonolithMetricItem extends StatelessWidget {
                 Text(
                   unit!,
                   style: StradioTypography.metricLabel().copyWith(
-                    fontSize: large ? 12 : 10.5,
+                    fontSize: large ? 13 : 11,
                   ),
                 ),
               ],

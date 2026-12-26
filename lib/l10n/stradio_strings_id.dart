@@ -23,17 +23,14 @@ class StradioStringsId extends StradioStrings {
   String get earphonesBadge => 'Disarankan';
 
   @override
-  String get earphonesTitle => 'Gunakan Earphone untuk Pengalaman Penuh';
+  String get earphonesTitle => 'Paling pas pakai earphone';
 
   @override
   String get earphonesBody =>
-      'Agar pengalaman lari lebih maksimal, gunakan earphone atau headphone supaya soundscape adaptif dan umpan balik langkah terdengar jelas.';
+      'Kamu dengar tiap langkah, dan musiknya ikut tempo larimu.';
 
   @override
-  String get earphonesPrimaryAction => 'Saya Pakai Earphone';
-
-  @override
-  String get earphonesLaterAction => 'Nanti saja';
+  String get earphonesPrimaryAction => 'Oke';
 
   @override
   String get soundPacksHeading => 'PAKET SUARA';
@@ -91,10 +88,10 @@ class StradioStringsId extends StradioStrings {
   String get pausedLabel => 'Dijeda';
 
   @override
-  String get calibratingLabel => 'Kalibrasi';
+  String get calibratingLabel => 'Menyiapkan';
 
   @override
-  String get standbyLabel => 'Siaga';
+  String get standbyLabel => 'Tanpa sensor';
 
   @override
   String get calibratingSensorMessage => 'Mengkalibrasi sensor gerak...';
@@ -103,7 +100,7 @@ class StradioStringsId extends StradioStrings {
   String get sensorUnavailableShort => 'Sensor gerak tidak tersedia.';
 
   @override
-  String get simulateStrideAction => 'Simulasi langkah (+1)';
+  String get simulateStrideAction => 'Coba satu langkah';
 
   @override
   String get soundPackSheetTitle => 'Paket Suara';
@@ -136,7 +133,7 @@ class StradioStringsId extends StradioStrings {
   String get runLoadingSound => 'Memuat musikmu';
 
   @override
-  String get musicPausedHint => 'MUSIK BERHENTI • KETUK UNTUK PUTAR';
+  String get musicPausedHint => 'Musik berhenti. Ketuk untuk putar';
 
   @override
   String get recoverRunTitle => 'Pulihkan sesi belum selesai?';
@@ -218,10 +215,10 @@ class StradioStringsId extends StradioStrings {
   String get savingRunAction => 'Menyimpan sesi...';
 
   @override
-  String get transparentStickerTab => 'Stiker Transparan';
+  String get transparentStickerTab => 'Stiker';
 
   @override
-  String get photoGlassTab => 'Foto Kaca';
+  String get photoGlassTab => 'Dengan foto';
 
   @override
   String get addRunPhotoTitle => 'Tambah Foto Lari';
@@ -314,10 +311,10 @@ class StradioStringsId extends StradioStrings {
   String get notNowAction => 'Nanti saja';
 
   @override
-  String get storyReadyMessage => 'PNG Story 9:16 siap dibagikan.';
+  String get storyReadyMessage => 'Story kamu siap.';
 
   @override
-  String get stickerReadyMessage => 'Stiker PNG transparan siap dibagikan.';
+  String get stickerReadyMessage => 'Stiker kamu siap.';
 
   @override
   String get noCadenceSamplesYet => 'Belum ada sampel kadensi';
@@ -349,62 +346,44 @@ class StradioStringsId extends StradioStrings {
       'Lari bareng Stradio: $steps langkah ($distanceKm) dalam $duration · Rata-rata $avgSpm SPM · Musik: $soundPackTitle #Stradio #RunTheVibe';
 
   @override
-  String get sensorCalibrationTitle => 'Kalibrasi Sensor';
+  String get sensorCalibrationTitle => 'Sensor gerak';
 
   @override
-  String get sensorCalibrationSubtitle => 'Parameter Langkah & Mesin Audio';
+  String get strideSensitivityLabel => 'Kepekaan langkah';
 
   @override
-  String get sensorSyncedBadge => '100 HZ SINKRON';
-
-  @override
-  String get strideSensitivityLabel => 'Sensitivitas Langkah (IMU)';
-
-  @override
-  String get audioSyncLatencyLabel => 'Latensi Sinkronisasi Audio';
-
-  @override
-  String get cadenceLockWindowLabel => 'Rentang Kunci Kadensi';
-
-  @override
-  String get adaptiveSpatialEqTitle => 'EQ Spasial Adaptif';
-
-  @override
-  String get adaptiveSpatialEqSubtitle => 'Kedalaman pulsa binaural dinamis';
-
-  @override
-  String get applyAndCalibrateAction => 'Terapkan & Kalibrasi';
+  String get applyAndCalibrateAction => 'Simpan';
 
   @override
   String get resetAction => 'Reset';
 
   @override
-  String get sensorActiveTitle => 'Sensor gerak aktif';
+  String get sensorActiveTitle => 'Aktif. Langkahmu sedang dihitung.';
 
   @override
   String get sensorActiveBody =>
       'Menerima akselerasi 3-sumbu mentah (A1 Adaptive Midpoint + Gravity).';
 
   @override
-  String get sensorReadyTitle => 'Sensor gerak siap';
+  String get sensorReadyTitle => 'Siap.';
 
   @override
   String get sensorReadyBody =>
       'Akselerometer 100 Hz siap. Noise gate menjaga langkah tetap nol saat diam.';
 
   @override
-  String get sensorCalibratingTitle => 'Mengkalibrasi sensor gerak...';
+  String get sensorCalibratingTitle => 'Menyiapkan...';
 
   @override
   String get sensorCalibratingBody =>
       'Menunggu sampel awal akselerometer untuk membentuk titik tengah dinamis.';
 
   @override
-  String get sensorUnavailableTitle => 'Sensor gerak tidak tersedia';
+  String get sensorUnavailableTitle => 'Saat ini tidak tersedia di HP ini.';
 
   @override
   String get sensorUnavailableBody =>
-      'Stream akselerometer gagal dimulai. Periksa izin gerak atau uji dengan simulasi langkah.';
+      'Sensor gerak tidak bisa dimulai. Izinkan akses gerak di pengaturan HP, atau coba satu langkah.';
 
   @override
   String get samplingRateLabel => 'Laju sampel';
@@ -426,36 +405,36 @@ class StradioStringsId extends StradioStrings {
   String get settingsTitle => 'Pengaturan';
 
   @override
-  String get analyticsOptInTitle => 'Analitik Anonim';
+  String get analyticsOptInTitle => 'Bagikan statistik anonim';
 
   @override
   String get analyticsOptInSubtitle =>
-      'Aktif secara default untuk meningkatkan deteksi langkah. IP klien tidak pernah disimpan.';
+      'Membantu kami memperbaiki deteksi langkah. Alamat IP kamu tidak pernah disimpan.';
 
   @override
   String get languageLabel => 'Bahasa';
 
   @override
-  String get heightFieldLabel => 'Tinggi badan (cm, opsional)';
+  String get heightFieldLabel => 'Tinggi badan (cm)';
 
   @override
   String get heightErrorRange => 'Masukkan tinggi antara 100 dan 240 cm';
 
   @override
-  String get earphoneGuideAction => 'Panduan Perangkat Audio';
+  String get earphoneGuideAction => 'Tips earphone';
 
   @override
-  String get clearHistoryAction => 'Hapus Riwayat Lari';
+  String get clearHistoryAction => 'Hapus semua lari';
 
   @override
-  String get clearHistoryDialogTitle => 'Hapus riwayat lari?';
+  String get clearHistoryDialogTitle => 'Hapus semua lari?';
 
   @override
   String get clearHistoryDialogBody =>
       'Semua sesi lari lokal yang tersimpan di perangkat ini akan dihapus permanen.';
 
   @override
-  String get historyClearedMessage => 'Riwayat lari dihapus.';
+  String get historyClearedMessage => 'Semua lari sudah dihapus.';
 
   @override
   String get backdropAddShort => 'Tambah';
@@ -482,7 +461,7 @@ class StradioStringsId extends StradioStrings {
   String get addToStoryAction => 'Tambah ke Story';
 
   @override
-  String get shareRunRhythmTitle => 'Bagikan Ritme Lari';
+  String get shareRunRhythmTitle => 'Bagikan larimu';
 
   @override
   String get quickShareHeading => 'BAGIKAN CEPAT';
@@ -494,7 +473,7 @@ class StradioStringsId extends StradioStrings {
   String get messagesAction => 'Pesan';
 
   @override
-  String get shareRhythmCardAction => 'Bagikan Kartu Ritme';
+  String get shareRhythmCardAction => 'Bagikan kartu ini';
 
   @override
   String get storyExport916Action => 'Ekspor Story 9:16';
@@ -512,10 +491,10 @@ class StradioStringsId extends StradioStrings {
   String get distanceTargetLabel => 'Target Jarak';
 
   @override
-  String get syncIntegrityLabel => 'Sinkronisasi';
+  String get syncIntegrityLabel => 'Kecocokan musik';
 
   @override
-  String get targetCalibrationTitle => 'Kalibrasi Target';
+  String get targetCalibrationTitle => 'Target lari';
 
   @override
   String get applyTargetsAction => 'Terapkan Target';
@@ -526,4 +505,14 @@ class StradioStringsId extends StradioStrings {
   @override
   String lockOptimalPaceLabel(String pace, String syncPct) =>
       'Kunci Pace Optimal ($pace /km · $syncPct%)';
+
+  @override
+  String get sensitivityLowLabel => 'Rendah';
+
+  @override
+  String get sensitivityHighLabel => 'Tinggi';
+
+  @override
+  String get sensitivityHint =>
+      'Naikkan kalau ada langkah yang tidak terhitung. Turunkan kalau langkah terhitung saat kamu diam.';
 }

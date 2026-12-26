@@ -47,6 +47,7 @@ class TargetCalibrationSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: StradioMotion.sheet,
       backgroundColor: Colors.transparent,
       barrierColor: StradioColors.midnight.withValues(alpha: 0.30),
       constraints: const BoxConstraints(maxWidth: double.infinity),
@@ -155,44 +156,15 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              Text(
-                                isId
-                                    ? 'Target Lari & Ritme'
-                                    : 'Run & Rhythm Target',
-                                style: StradioTypography.headingSmall(
-                                  fontSize: 16.5,
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: StradioColors.glowCoralSoft,
-                                  borderRadius: BorderRadius.circular(
-                                    StradioRadii.full,
-                                  ),
-                                ),
-                                child: Text(
-                                  'TEMPO MATCH',
-                                  style: StradioTypography.microCap(
-                                    color: StradioColors.textAccentDeep,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            isId ? 'Target lari' : 'Run target',
+                            style: StradioTypography.headingSmall(),
                           ),
                           const SizedBox(height: 3),
                           Text(
                             isId
-                                ? 'Target pace & kecocokan ritme audio'
-                                : 'Target pacing & audio rhythm compatibility',
+                                ? 'Secepat dan sejauh apa larimu'
+                                : 'How fast and how far you want to run',
                             style: StradioTypography.metricLabel(
                               color: StradioColors.midnight.withValues(
                                 alpha: 0.78,
@@ -207,8 +179,8 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                       onPressed: () => Navigator.of(context).pop(),
                       tooltip: s.closeLabel,
                       constraints: const BoxConstraints.tightFor(
-                        width: 40,
-                        height: 40,
+                        width: 44,
+                        height: 44,
                       ),
                       padding: EdgeInsets.zero,
                       icon: const Icon(Icons.close_rounded, size: 20),
@@ -236,7 +208,7 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                isId ? 'Target Pace' : 'Target Pace',
+                                'Pace',
                                 style: StradioTypography.pillBadge(),
                               ),
                             ],
@@ -263,17 +235,19 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            isId ? 'Cepat (3:30/km)' : 'Fast (3:30/km)',
+                            isId ? 'Cepat' : 'Fast',
                             style: StradioTypography.metricLabel(),
                           ),
                           Text(
-                            'Cadence ~$estCadence SPM',
+                            isId
+                                ? 'sekitar $estCadence spm'
+                                : 'about $estCadence spm',
                             style: StradioTypography.metricLabel(
                               color: StradioColors.textPrimary,
                             ),
                           ),
                           Text(
-                            isId ? 'Santai (15:00/km)' : 'Easy (15:00/km)',
+                            isId ? 'Santai' : 'Easy',
                             style: StradioTypography.metricLabel(),
                           ),
                         ],
@@ -300,7 +274,7 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                isId ? 'Target Jarak' : 'Target Distance',
+                                isId ? 'Jarak' : 'Distance',
                                 style: StradioTypography.pillBadge(),
                               ),
                             ],
@@ -396,7 +370,7 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                             ],
                           ),
                           Text(
-                            '${syncPct.toStringAsFixed(1)}% Match',
+                            '${syncPct.round()}%',
                             key: const Key('target_sync_integrity_readout'),
                             style: StradioTypography.headingSmall(
                               fontSize: 15,
@@ -424,13 +398,15 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                           setState(() => _paceSec = optimalPace);
                         },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          padding: const EdgeInsets.only(top: 18, bottom: 9),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Flexible(
                                 child: Text(
-                                  'Optimal Harmonic Lock at ${StradioSoundPack.formatPace(optimalPace)} /km',
+                                  isId
+                                      ? 'Paling cocok di ${StradioSoundPack.formatPace(optimalPace)} /km'
+                                      : 'Best at ${StradioSoundPack.formatPace(optimalPace)} /km',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: StradioTypography.metricLabel(),
@@ -438,8 +414,8 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                '$estCadence BPM Ready',
-                                style: StradioTypography.metricLabel(
+                                isId ? 'Pakai pace ini' : 'Use this pace',
+                                style: StradioTypography.pillBadge(
                                   color: StradioColors.textAccentDeep,
                                 ),
                               ),
@@ -456,40 +432,42 @@ class _TargetCalibrationSheetState extends State<TargetCalibrationSheet> {
                 Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
-                        height: 52,
-                        child: FilledButton(
-                          key: const Key('target_calibration_apply_button'),
-                          onPressed: _applyAndClose,
-                          child: Text(
-                            isId ? 'Simpan Target Lari' : 'Set Run Target',
+                      child: PressScale(
+                        child: SizedBox(
+                          height: 52,
+                          child: FilledButton(
+                            key: const Key('target_calibration_apply_button'),
+                            onPressed: _applyAndClose,
+                            child: Text(isId ? 'Simpan target' : 'Save target'),
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(
-                      height: 52,
-                      child: OutlinedButton(
-                        key: const Key('target_calibration_reset_button'),
-                        onPressed: _resetDefaults,
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: StradioColors.surfaceRecessed,
-                          foregroundColor: StradioColors.textPrimary,
-                          side: const BorderSide(
-                            color: StradioColors.borderSubtle,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
+                    PressScale(
+                      child: SizedBox(
+                        height: 52,
+                        child: OutlinedButton(
+                          key: const Key('target_calibration_reset_button'),
+                          onPressed: _resetDefaults,
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: StradioColors.surfaceRecessed,
+                            foregroundColor: StradioColors.textPrimary,
+                            side: const BorderSide(
+                              color: StradioColors.borderSubtle,
                             ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                StradioRadii.full,
+                              ),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                        ),
-                        child: Text(
-                          isId ? 'Reset' : 'Reset',
-                          style: StradioTypography.pillBadge(
-                            color: StradioColors.textSecondary,
+                          child: Text(
+                            isId ? 'Reset' : 'Reset',
+                            style: StradioTypography.pillBadge(
+                              color: StradioColors.textSecondary,
+                            ),
                           ),
                         ),
                       ),
@@ -520,34 +498,36 @@ class _DistancePresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? StradioColors.midnight : StradioColors.surfaceCard,
-      borderRadius: BorderRadius.circular(StradioRadii.full),
-      child: InkWell(
-        key: chipKey,
+    return PressScale(
+      child: Material(
+        color: selected ? StradioColors.midnight : StradioColors.surfaceCard,
         borderRadius: BorderRadius.circular(StradioRadii.full),
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(StradioRadii.full),
-            border: Border.all(
-              color: selected
-                  ? StradioColors.midnight
-                  : StradioColors.borderSubtle,
-            ),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: StradioTypography.metricLabel(
+        child: InkWell(
+          key: chipKey,
+          borderRadius: BorderRadius.circular(StradioRadii.full),
+          onTap: onTap,
+          child: Container(
+            height: 44,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(StradioRadii.full),
+              border: Border.all(
                 color: selected
-                    ? StradioColors.textOnDark
-                    : StradioColors.textPrimary,
+                    ? StradioColors.midnight
+                    : StradioColors.borderSubtle,
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: StradioTypography.metricLabel(
+                  color: selected
+                      ? StradioColors.textOnDark
+                      : StradioColors.textPrimary,
+                ),
               ),
             ),
           ),

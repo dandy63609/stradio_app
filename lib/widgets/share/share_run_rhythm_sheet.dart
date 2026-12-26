@@ -54,6 +54,7 @@ class ShareRunRhythmSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: StradioMotion.sheet,
       backgroundColor: Colors.transparent,
       // Light veil in place of the preview's live blur, which is slow on phones.
       barrierColor: StradioColors.warmIvory.withValues(alpha: 0.74),
@@ -183,6 +184,7 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
       });
     } on Object catch (error) {
       debugPrint('Share failed: $error');
+      unawaited(HapticFeedback.errorNotification());
       if (!mounted) return;
       setState(() {
         _statusMessage = StradioStrings.of(widget.language).shareFailedMessage;
@@ -197,23 +199,15 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
     HapticFeedback.selectionClick();
     final navigator = Navigator.of(context);
     navigator.pop();
+    // The phone's own page change, so its way back works here too.
     navigator.push<void>(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 220),
-        reverseTransitionDuration: const Duration(milliseconds: 180),
-        pageBuilder: (_, _, _) => ShareStudioScreen(
+      MaterialPageRoute<void>(
+        builder: (_) => ShareStudioScreen(
           metrics: widget.metrics,
           soundPack: widget.soundPack,
           completedAt: widget.completedAt,
           initialMode: ShareExportMode.photoGlass,
           language: widget.language,
-        ),
-        transitionsBuilder: (_, animation, _, child) => FadeTransition(
-          opacity: CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          ),
-          child: child,
         ),
       ),
     );
@@ -281,36 +275,9 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
               Row(
                 children: [
                   Expanded(
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          s.shareRunRhythmTitle,
-                          style: StradioTypography.headingSmall(fontSize: 18),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: StradioColors.surfaceRecessed.withValues(
-                              alpha: 0.85,
-                            ),
-                            borderRadius: BorderRadius.circular(
-                              StradioRadii.full,
-                            ),
-                          ),
-                          child: Text(
-                            'CARD',
-                            style: StradioTypography.microCap(
-                              color: StradioColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      s.shareRunRhythmTitle,
+                      style: StradioTypography.headingSmall(),
                     ),
                   ),
                   IconButton(
@@ -482,34 +449,37 @@ class _ShareRunRhythmSheetState extends State<ShareRunRhythmSheet> {
               const SizedBox(height: 10),
 
               // Secondary Alabaster Capsule Button ("Instagram story export 9:16")
-              SizedBox(
-                height: 40,
-                child: OutlinedButton.icon(
-                  key: const Key('share_rhythm_open_studio_button'),
-                  onPressed: _openStoryStudio916,
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: StradioColors.surfaceCard.withValues(
-                      alpha: 0.82,
+              PressScale(
+                child: SizedBox(
+                  height: 46,
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('share_rhythm_open_studio_button'),
+                    onPressed: _openStoryStudio916,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: StradioColors.surfaceCard.withValues(
+                        alpha: 0.82,
+                      ),
+                      foregroundColor: StradioColors.textPrimary,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      side: const BorderSide(color: StradioColors.borderSubtle),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(StradioRadii.full),
+                      ),
                     ),
-                    foregroundColor: StradioColors.textPrimary,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    side: const BorderSide(color: StradioColors.borderSubtle),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(StradioRadii.full),
-                    ),
-                  ),
-                  icon: const Icon(
-                    Icons.dataset_outlined,
-                    size: 18,
-                    color: StradioColors.textSecondary,
-                  ),
-                  label: Text(
-                    widget.language == AppLanguage.id
-                        ? 'Ekspor story Instagram 9:16'
-                        : 'Instagram story export 9:16',
-                    style: StradioTypography.pillBadge(
+                    icon: const Icon(
+                      Icons.dataset_outlined,
+                      size: 18,
                       color: StradioColors.textSecondary,
-                    ).copyWith(fontSize: 12, fontWeight: FontWeight.w500),
+                    ),
+                    label: Text(
+                      widget.language == AppLanguage.id
+                          ? 'Buat story dengan foto'
+                          : 'Make a story with a photo',
+                      style: StradioTypography.pillBadge(
+                        color: StradioColors.textSecondary,
+                      ).copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+                    ),
                   ),
                 ),
               ),
@@ -545,9 +515,9 @@ class _TemplatePillChip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.only(right: 8, top: 8, bottom: 8),
+          padding: const EdgeInsets.only(right: 8, top: 7, bottom: 7),
           child: Container(
-            height: 26.5,
+            height: 30,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: selected
@@ -577,7 +547,7 @@ class _TemplatePillChip extends StatelessWidget {
                 Text(
                   label,
                   style: StradioTypography.metricLabel(color: ink)
-                      .copyWith(fontSize: 11, fontWeight: FontWeight.w500),
+                      .copyWith(fontSize: 12, fontWeight: FontWeight.w500),
                 ),
               ],
             ),

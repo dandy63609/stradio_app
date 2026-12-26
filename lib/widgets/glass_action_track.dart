@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/stradio_theme.dart';
 import 'motion/edge_light.dart';
+import 'motion/motion.dart';
 
 /// 56dp obsidian track with a clear glass thumb and a frosted trail that
 /// stretches behind it. Shared by `Swipe to start` and `Hold to finish`.
@@ -25,6 +26,8 @@ class GlassActionTrack extends StatelessWidget {
     this.sheen,
     this.lit,
     this.speed,
+    this.slack,
+    this.held = false,
   });
 
   static const double height = 56;
@@ -80,6 +83,12 @@ class GlassActionTrack extends StatelessWidget {
   /// Speed of [progress] while it moves by itself; stretches the thumb a bit.
   final double Function()? speed;
 
+  /// How far the thumb is pulled past an end, in pixels.
+  final double Function()? slack;
+
+  /// A finger is on the track: the thumb grows a little at once.
+  final bool held;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -91,7 +100,7 @@ class GlassActionTrack extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final travel = travelFor(constraints.maxWidth);
-              final Widget thumb = lit == null
+              final Widget face = lit == null
                   ? _GlassThumb(icon: icon, bright: brightThumb)
                   : Stack(
                       children: [
@@ -106,13 +115,22 @@ class GlassActionTrack extends StatelessWidget {
                         ),
                       ],
                     );
+              final thumb = AnimatedScale(
+                scale: held ? 1.06 : 1,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : StradioMotion.press,
+                curve: StradioMotion.out,
+                child: face,
+              );
               return RepaintBoundary(
                 child: AnimatedBuilder(
                   animation: Listenable.merge([progress, ?sheen]),
                   child: thumb,
                   builder: (context, child) {
                     final p = progress.value.clamp(0.0, 1.0);
-                    final thumbLeft = inset + travel * p;
+                    // A few pixels beyond the ends, where the track gives way.
+                    final thumbLeft = inset + travel * p + (slack?.call() ?? 0);
                     // Gone before the thumb reaches the middle of the text.
                     final textAlpha = (1.0 - p * 2.4).clamp(0.0, 1.0);
                     final stretch = math.min(
@@ -241,6 +259,8 @@ class _SwipeToConfirmState extends State<SwipeToConfirm>
   );
   bool _confirming = false;
   bool _touched = false;
+  bool _held = false;
+  double _beyond = 0;
 
   @override
   void didUpdateWidget(SwipeToConfirm old) {
@@ -274,15 +294,24 @@ class _SwipeToConfirmState extends State<SwipeToConfirm>
   }
 
   void _onTouch() {
-    if (_touched) return;
     _sheen.value = 1;
-    setState(() => _touched = true);
+    setState(() {
+      _touched = true;
+      _held = true;
+    });
   }
+
+  void _onRelease() => setState(() => _held = false);
+
+  double _slack() => StradioMotion.rubberBand(_beyond, 40);
 
   void _onDragUpdate(DragUpdateDetails details, double travel) {
     if (_confirming) return;
     final wasPast = _progress.value >= _confirmThreshold;
-    _progress.value += details.delta.dx / travel;
+    final wanted = _progress.value + (_beyond + details.delta.dx) / travel;
+    _beyond = (wanted - wanted.clamp(0.0, 1.0)) * travel;
+    // Also tells the track when only the slack has changed.
+    _progress.value = wanted.clamp(0.0, 1.0);
     if (!wasPast && _progress.value >= _confirmThreshold) {
       HapticFeedback.selectionClick();
     }
@@ -300,6 +329,7 @@ class _SwipeToConfirmState extends State<SwipeToConfirm>
   }
 
   void _springBack(double velocity) {
+    _beyond = 0;
     if (MediaQuery.disableAnimationsOf(context)) {
       _progress.value = 0;
       return;
@@ -329,6 +359,7 @@ class _SwipeToConfirmState extends State<SwipeToConfirm>
 
   Future<void> _confirm() async {
     _confirming = true;
+    _beyond = 0;
     try {
       if (MediaQuery.disableAnimationsOf(context)) {
         _progress.value = 1;
@@ -357,6 +388,8 @@ class _SwipeToConfirmState extends State<SwipeToConfirm>
         final travel = GlassActionTrack.travelFor(constraints.maxWidth);
         return Listener(
           onPointerDown: (_) => _onTouch(),
+          onPointerUp: (_) => _onRelease(),
+          onPointerCancel: (_) => _onRelease(),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _hop,
@@ -372,6 +405,8 @@ class _SwipeToConfirmState extends State<SwipeToConfirm>
                 lit: _lit,
                 sheen: _sheen,
                 speed: () => _progress.isAnimating ? _progress.velocity : 0,
+                slack: _slack,
+                held: _held,
                 labelBuilder: (_) => widget.label,
                 icon: Icons.arrow_forward_rounded,
               ),

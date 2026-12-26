@@ -8,31 +8,14 @@ import '../l10n/stradio_strings.dart';
 import '../services/preferences_service.dart';
 import '../theme/stradio_theme.dart';
 import 'glass_surface.dart';
+import 'motion/bending_slider.dart';
+import 'motion/motion.dart';
 
 /// Honest state of the 100 Hz smartphone accelerometer pipeline.
 enum SensorPipelineState { ready, calibrating, active, unavailable }
 
-/// Audio sync latency profiles shown in Mockup 09 (`Sensor Calibration`).
-enum AudioLatencyPreset {
-  ultraLow(label: 'Ultra-Low', ms: 24),
-  balanced(label: 'Balanced', ms: 28),
-  energySaver(label: 'Energy Saver', ms: 36);
-
-  const AudioLatencyPreset({required this.label, required this.ms});
-  final String label;
-  final int ms;
-}
-
-/// Mockup 09 Sensor Calibration & Stride/Audio Engine Parameters Sheet
-/// (`daylight-minimal-screens.html` #09 & `docs/EXPERIENCE.md`).
-///
-/// Features the 4 interactive instrument cards from Mockup 09:
-/// 1. `Stride Sensitivity (IMU)` slider (`0.8x` to `2.4x`, default `1.68x`)
-/// 2. `Audio Sync Latency` 3-pill selector (`Ultra-Low 24ms` | `Balanced 28ms` | `Energy Saver 36ms`)
-/// 3. `Cadence Lock Window` slider (`±2 SPM` to `±12 SPM`, default `±5 SPM`)
-/// 4. `Adaptive Spatial EQ` switch (`Dynamic binaural pulse depth`)
-/// Plus `Apply & Calibrate` + `Reset` actions, while preserving honest sensor fallback
-/// diagnostics (`Motion sensor unavailable` & `Simulate stride (+1)`) when needed.
+/// Shows whether the motion sensor works, and how strongly a step has to be
+/// felt before it counts. Offers a test step when there is no sensor.
 class SensorCalibrationSheet extends StatefulWidget {
   const SensorCalibrationSheet({
     super.key,
@@ -70,6 +53,7 @@ class SensorCalibrationSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: StradioMotion.sheet,
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: double.infinity),
       builder: (_) => SensorCalibrationSheet(
@@ -91,14 +75,8 @@ class SensorCalibrationSheet extends StatefulWidget {
 
 class _SensorCalibrationSheetState extends State<SensorCalibrationSheet> {
   static const double _defaultSensitivity = 1.68;
-  static const AudioLatencyPreset _defaultLatency = AudioLatencyPreset.balanced;
-  static const int _defaultLockWindowSpm = 5;
-  static const bool _defaultSpatialEq = true;
 
   late double _strideSensitivity;
-  AudioLatencyPreset _latencyPreset = _defaultLatency;
-  int _cadenceLockWindowSpm = _defaultLockWindowSpm;
-  bool _spatialEqEnabled = _defaultSpatialEq;
 
   @override
   void initState() {
@@ -109,18 +87,7 @@ class _SensorCalibrationSheetState extends State<SensorCalibrationSheet> {
 
   void _resetDefaults() {
     HapticFeedback.selectionClick();
-    setState(() {
-      _strideSensitivity = _defaultSensitivity;
-      _latencyPreset = _defaultLatency;
-      _cadenceLockWindowSpm = _defaultLockWindowSpm;
-      _spatialEqEnabled = _defaultSpatialEq;
-    });
-  }
-
-  String _lockTightnessLabel(int windowSpm) {
-    if (windowSpm <= 5) return 'Lock: Tight';
-    if (windowSpm <= 8) return 'Lock: Balanced';
-    return 'Lock: Wide';
+    setState(() => _strideSensitivity = _defaultSensitivity);
   }
 
   @override
@@ -151,7 +118,6 @@ class _SensorCalibrationSheetState extends State<SensorCalibrationSheet> {
               ),
               const SizedBox(height: 14),
 
-              // Mockup 09 Header: Sensor Calibration + 100 HZ SYNCED badge + Close button
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -159,43 +125,26 @@ class _SensorCalibrationSheetState extends State<SensorCalibrationSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            Text(
-                              s.sensorCalibrationTitle,
-                              style: StradioTypography.headingSmall(
-                                fontSize: 18,
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: StradioColors.glowCoralSoft,
-                                borderRadius: BorderRadius.circular(
-                                  StradioRadii.full,
-                                ),
-                              ),
-                              child: Text(
-                                isUnavailable
-                                    ? s.sensorUnavailableTitle
-                                    : s.sensorSyncedBadge,
-                                style: StradioTypography.microCap(
-                                  color: StradioColors.textAccentDeep,
-                                ),
-                              ),
-                            ),
-                          ],
+                        Text(
+                          s.sensorCalibrationTitle,
+                          style: StradioTypography.headingSmall(),
                         ),
                         const SizedBox(height: 3),
+                        // What the sensor really does right now.
                         Text(
-                          s.sensorCalibrationSubtitle,
-                          style: StradioTypography.metricLabel(),
+                          switch (widget.state) {
+                            SensorPipelineState.active => s.sensorActiveTitle,
+                            SensorPipelineState.ready => s.sensorReadyTitle,
+                            SensorPipelineState.calibrating =>
+                              s.sensorCalibratingTitle,
+                            SensorPipelineState.unavailable =>
+                              s.sensorUnavailableTitle,
+                          },
+                          style: StradioTypography.metricLabel(
+                            color: isUnavailable
+                                ? StradioColors.textAccentDeep
+                                : StradioColors.textSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -257,7 +206,6 @@ class _SensorCalibrationSheetState extends State<SensorCalibrationSheet> {
                 const SizedBox(height: 12),
               ],
 
-              // Card 1: Stride Sensitivity (IMU) Slider (0.8x .. 2.4x)
               _ParameterCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -279,221 +227,37 @@ class _SensorCalibrationSheetState extends State<SensorCalibrationSheet> {
                             ),
                           ],
                         ),
-                        Text(
-                          '${_strideSensitivity.toStringAsFixed(2)}x',
-                          style: StradioTypography.pillBadge(
-                            color: StradioColors.textAccentDeep,
-                          ),
-                        ),
                       ],
                     ),
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: StradioColors.sonicCoral,
-                        inactiveTrackColor: StradioColors.borderSubtle,
-                        thumbColor: StradioColors.surfaceCard,
-                        overlayColor: StradioColors.glowCoralSoft,
-                        trackHeight: 5.0,
-                      ),
-                      child: Slider(
-                        key: const Key('sensor_sensitivity_slider'),
-                        value: _strideSensitivity,
-                        min: 0.80,
-                        max: 2.40,
-                        onChanged: (v) =>
-                            setState(() => _strideSensitivity = v),
-                      ),
+                    BendingSlider(
+                      key: const Key('sensor_sensitivity_slider'),
+                      value: _strideSensitivity,
+                      min: 0.80,
+                      max: 2.40,
+                      divisions: 40,
+                      tickEvery: 0.2,
+                      sweetSpot: _defaultSensitivity,
+                      color: StradioColors.sonicCoral,
+                      format: (v) => '${v.toStringAsFixed(2)}x',
+                      onChanged: (v) => setState(() => _strideSensitivity = v),
                     ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Low (0.8x)',
+                          s.sensitivityLowLabel,
                           style: StradioTypography.metricLabel(),
                         ),
                         Text(
-                          'Balanced',
+                          s.sensitivityHighLabel,
                           style: StradioTypography.metricLabel(),
-                        ),
-                        Text(
-                          'High (2.4x)',
-                          style: StradioTypography.metricLabel(),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Card 2: Audio Sync Latency (Ultra-Low 24ms | Balanced 28ms | Energy Saver 36ms)
-              _ParameterCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.headphones_rounded,
-                              size: 16,
-                              color: StradioColors.twilightPlum,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              s.audioSyncLatencyLabel,
-                              style: StradioTypography.pillBadge(),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          '${_latencyPreset.ms} ms',
-                          style: StradioTypography.pillBadge(
-                            color: StradioColors.twilightPlum,
-                          ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        for (
-                          var i = 0;
-                          i < AudioLatencyPreset.values.length;
-                          i++
-                        ) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          Expanded(
-                            child: _LatencyChoicePill(
-                              preset: AudioLatencyPreset.values[i],
-                              selected:
-                                  _latencyPreset ==
-                                  AudioLatencyPreset.values[i],
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                setState(
-                                  () => _latencyPreset =
-                                      AudioLatencyPreset.values[i],
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Card 3: Cadence Lock Window (±2..±12 SPM)
-              _ParameterCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.tune_rounded,
-                              size: 16,
-                              color: StradioColors.textPrimary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              s.cadenceLockWindowLabel,
-                              style: StradioTypography.pillBadge(),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          '+/-$_cadenceLockWindowSpm SPM',
-                          style: StradioTypography.pillBadge(),
-                        ),
-                      ],
-                    ),
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: StradioColors.midnight,
-                        inactiveTrackColor: StradioColors.borderSubtle,
-                        thumbColor: StradioColors.surfaceCard,
-                        overlayColor: StradioColors.glowVioletSoft,
-                        trackHeight: 5.0,
-                      ),
-                      child: Slider(
-                        key: const Key('sensor_cadence_window_slider'),
-                        value: _cadenceLockWindowSpm.toDouble(),
-                        min: 2,
-                        max: 12,
-                        divisions: 10,
-                        onChanged: (v) =>
-                            setState(() => _cadenceLockWindowSpm = v.round()),
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Target: 172 SPM',
-                          style: StradioTypography.metricLabel(),
-                        ),
-                        Text(
-                          _lockTightnessLabel(_cadenceLockWindowSpm),
-                          style: StradioTypography.metricLabel(),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Card 4: Adaptive Spatial EQ Toggle
-              _ParameterCard(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: StradioColors.twilightPlum.withValues(
-                          alpha: 0.12,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.surround_sound_rounded,
-                        size: 17,
-                        color: StradioColors.twilightPlum,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.adaptiveSpatialEqTitle,
-                            style: StradioTypography.pillBadge(),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            s.adaptiveSpatialEqSubtitle,
-                            style: StradioTypography.metricLabel(),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch(
-                      key: const Key('sensor_spatial_eq_switch'),
-                      value: _spatialEqEnabled,
-                      activeThumbColor: StradioColors.surfaceCard,
-                      activeTrackColor: StradioColors.sonicCoral,
-                      onChanged: (v) => setState(() => _spatialEqEnabled = v),
+                    Text(
+                      s.sensitivityHint,
+                      style: StradioTypography.metricLabel(),
                     ),
                   ],
                 ),
@@ -504,32 +268,36 @@ class _SensorCalibrationSheetState extends State<SensorCalibrationSheet> {
               Row(
                 children: [
                   Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: FilledButton(
-                        key: const Key('sensor_apply_calibrate_button'),
-                        onPressed: () {
-                          HapticFeedback.mediumImpact();
-                          unawaited(
-                            StradioPreferencesService.saveStrideSensitivity(
-                              _strideSensitivity,
-                            ),
-                          );
-                          widget.onApplyCalibration?.call(_strideSensitivity);
-                          Navigator.of(context).pop();
-                          widget.onRetrySensor?.call();
-                        },
-                        child: Text(s.applyAndCalibrateAction),
+                    child: PressScale(
+                      child: SizedBox(
+                        height: 48,
+                        child: FilledButton(
+                          key: const Key('sensor_apply_calibrate_button'),
+                          onPressed: () {
+                            HapticFeedback.mediumImpact();
+                            unawaited(
+                              StradioPreferencesService.saveStrideSensitivity(
+                                _strideSensitivity,
+                              ),
+                            );
+                            widget.onApplyCalibration?.call(_strideSensitivity);
+                            Navigator.of(context).pop();
+                            widget.onRetrySensor?.call();
+                          },
+                          child: Text(s.applyAndCalibrateAction),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
-                  SizedBox(
-                    height: 48,
-                    child: OutlinedButton(
-                      key: const Key('sensor_reset_button'),
-                      onPressed: _resetDefaults,
-                      child: Text(s.resetAction),
+                  PressScale(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        key: const Key('sensor_reset_button'),
+                        onPressed: _resetDefaults,
+                        child: Text(s.resetAction),
+                      ),
                     ),
                   ),
                 ],
@@ -553,65 +321,6 @@ class _ParameterCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(StradioRadii.lg),
       padding: const EdgeInsets.all(14),
       child: child,
-    );
-  }
-}
-
-class _LatencyChoicePill extends StatelessWidget {
-  const _LatencyChoicePill({
-    required this.preset,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AudioLatencyPreset preset;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? StradioColors.textOnDark : StradioColors.textPrimary;
-    final subFg = selected
-        ? StradioColors.warmIvory.withValues(alpha: 0.85)
-        : StradioColors.textSecondary;
-
-    return Material(
-      color: selected ? StradioColors.midnight : StradioColors.surfaceCard,
-      borderRadius: BorderRadius.circular(StradioRadii.lg),
-      child: InkWell(
-        key: Key('sensor_latency_${preset.name}'),
-        borderRadius: BorderRadius.circular(StradioRadii.lg),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(StradioRadii.lg),
-            border: Border.all(
-              color: selected
-                  ? StradioColors.midnight
-                  : StradioColors.borderSubtle,
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  preset.label,
-                  style: StradioTypography.metricLabel(color: subFg),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${preset.ms}ms',
-                style: StradioTypography.pillBadge(color: fg),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

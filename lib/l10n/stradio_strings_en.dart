@@ -23,17 +23,14 @@ class StradioStringsEn extends StradioStrings {
   String get earphonesBadge => 'Recommended';
 
   @override
-  String get earphonesTitle => 'Use Earphones for Full Immersion';
+  String get earphonesTitle => 'Sounds best with earphones';
 
   @override
   String get earphonesBody =>
-      'For a better experience, please use your earphones or headphones so you can clearly hear adaptive tempo soundscapes and stride feedback.';
+      'You hear every step and the music follows your pace.';
 
   @override
-  String get earphonesPrimaryAction => "I'm Wearing Earphones";
-
-  @override
-  String get earphonesLaterAction => 'Maybe later';
+  String get earphonesPrimaryAction => 'Got it';
 
   @override
   String get soundPacksHeading => 'SOUND PACKS';
@@ -91,10 +88,10 @@ class StradioStringsEn extends StradioStrings {
   String get pausedLabel => 'Paused';
 
   @override
-  String get calibratingLabel => 'Calibrating';
+  String get calibratingLabel => 'Getting ready';
 
   @override
-  String get standbyLabel => 'Standby';
+  String get standbyLabel => 'No sensor';
 
   @override
   String get calibratingSensorMessage => 'Calibrating motion sensor...';
@@ -103,7 +100,7 @@ class StradioStringsEn extends StradioStrings {
   String get sensorUnavailableShort => 'Motion sensor unavailable.';
 
   @override
-  String get simulateStrideAction => 'Simulate stride (+1)';
+  String get simulateStrideAction => 'Try a test step';
 
   @override
   String get soundPackSheetTitle => 'Sound Pack';
@@ -137,7 +134,7 @@ class StradioStringsEn extends StradioStrings {
   String get runLoadingSound => 'Loading your sound pack';
 
   @override
-  String get musicPausedHint => 'MUSIC PAUSED • TAP TO PLAY';
+  String get musicPausedHint => 'Music paused. Tap to play';
 
   @override
   String get recoverRunTitle => 'Recover unfinished run?';
@@ -219,10 +216,10 @@ class StradioStringsEn extends StradioStrings {
   String get savingRunAction => 'Saving run...';
 
   @override
-  String get transparentStickerTab => 'Transparent Sticker';
+  String get transparentStickerTab => 'Sticker';
 
   @override
-  String get photoGlassTab => 'Photo Glass';
+  String get photoGlassTab => 'With photo';
 
   @override
   String get addRunPhotoTitle => 'Add Run Photo';
@@ -315,10 +312,10 @@ class StradioStringsEn extends StradioStrings {
   String get notNowAction => 'Not now';
 
   @override
-  String get storyReadyMessage => '9:16 Story PNG ready to share.';
+  String get storyReadyMessage => 'Your story is ready.';
 
   @override
-  String get stickerReadyMessage => 'Transparent sticker PNG ready to share.';
+  String get stickerReadyMessage => 'Your sticker is ready.';
 
   @override
   String get noCadenceSamplesYet => 'No cadence samples yet';
@@ -350,62 +347,44 @@ class StradioStringsEn extends StradioStrings {
       'Stradio Run: $steps steps ($distanceKm) in $duration · Avg $avgSpm SPM · Vibe: $soundPackTitle #Stradio #RunTheVibe';
 
   @override
-  String get sensorCalibrationTitle => 'Sensor Calibration';
+  String get sensorCalibrationTitle => 'Motion sensor';
 
   @override
-  String get sensorCalibrationSubtitle => 'Stride & Audio Engine Parameters';
+  String get strideSensitivityLabel => 'Step sensitivity';
 
   @override
-  String get sensorSyncedBadge => '100 HZ SYNCED';
-
-  @override
-  String get strideSensitivityLabel => 'Stride Sensitivity (IMU)';
-
-  @override
-  String get audioSyncLatencyLabel => 'Audio Sync Latency';
-
-  @override
-  String get cadenceLockWindowLabel => 'Cadence Lock Window';
-
-  @override
-  String get adaptiveSpatialEqTitle => 'Adaptive Spatial EQ';
-
-  @override
-  String get adaptiveSpatialEqSubtitle => 'Dynamic binaural pulse depth';
-
-  @override
-  String get applyAndCalibrateAction => 'Apply & Calibrate';
+  String get applyAndCalibrateAction => 'Save';
 
   @override
   String get resetAction => 'Reset';
 
   @override
-  String get sensorActiveTitle => 'Motion sensor active';
+  String get sensorActiveTitle => 'Working. Your steps are being counted.';
 
   @override
   String get sensorActiveBody =>
       'Streaming raw 3-axis acceleration (A1 Adaptive Midpoint + Gravity).';
 
   @override
-  String get sensorReadyTitle => 'Motion sensor ready';
+  String get sensorReadyTitle => 'Ready.';
 
   @override
   String get sensorReadyBody =>
       '100 Hz accelerometer ready. Stationary noise gate keeps idle steps at zero.';
 
   @override
-  String get sensorCalibratingTitle => 'Calibrating motion sensor...';
+  String get sensorCalibratingTitle => 'Getting ready...';
 
   @override
   String get sensorCalibratingBody =>
       'Waiting for initial accelerometer samples to establish dynamic midpoint.';
 
   @override
-  String get sensorUnavailableTitle => 'Motion sensor unavailable';
+  String get sensorUnavailableTitle => 'Not available on this phone right now.';
 
   @override
   String get sensorUnavailableBody =>
-      'Accelerometer stream could not start. Check motion permissions or test with simulated steps.';
+      'The motion sensor did not start. Allow motion access in your phone settings, or try a test step.';
 
   @override
   String get samplingRateLabel => 'Sampling rate';
@@ -427,36 +406,36 @@ class StradioStringsEn extends StradioStrings {
   String get settingsTitle => 'Settings';
 
   @override
-  String get analyticsOptInTitle => 'Anonymous Telemetry';
+  String get analyticsOptInTitle => 'Share anonymous statistics';
 
   @override
   String get analyticsOptInSubtitle =>
-      'Enabled by default to improve step detection. Client IP is never stored.';
+      'Helps us improve step detection. Your IP address is never stored.';
 
   @override
   String get languageLabel => 'Language';
 
   @override
-  String get heightFieldLabel => 'Height (cm, optional)';
+  String get heightFieldLabel => 'Height in cm';
 
   @override
   String get heightErrorRange => 'Enter height between 100 and 240 cm';
 
   @override
-  String get earphoneGuideAction => 'Audio Device Recommendation';
+  String get earphoneGuideAction => 'Earphone tips';
 
   @override
-  String get clearHistoryAction => 'Clear Workout History';
+  String get clearHistoryAction => 'Delete all runs';
 
   @override
-  String get clearHistoryDialogTitle => 'Clear workout history?';
+  String get clearHistoryDialogTitle => 'Delete all runs?';
 
   @override
   String get clearHistoryDialogBody =>
       'All locally saved run sessions on this device will be permanently removed.';
 
   @override
-  String get historyClearedMessage => 'Workout history cleared.';
+  String get historyClearedMessage => 'All runs deleted.';
 
   @override
   String get backdropAddShort => 'Add';
@@ -483,7 +462,7 @@ class StradioStringsEn extends StradioStrings {
   String get addToStoryAction => 'Add to Story';
 
   @override
-  String get shareRunRhythmTitle => 'Share Run Rhythm';
+  String get shareRunRhythmTitle => 'Share your run';
 
   @override
   String get quickShareHeading => 'QUICK SHARE';
@@ -495,7 +474,7 @@ class StradioStringsEn extends StradioStrings {
   String get messagesAction => 'Messages';
 
   @override
-  String get shareRhythmCardAction => 'Share Rhythm Card';
+  String get shareRhythmCardAction => 'Share this card';
 
   @override
   String get storyExport916Action => 'Story export 9:16';
@@ -513,10 +492,10 @@ class StradioStringsEn extends StradioStrings {
   String get distanceTargetLabel => 'Distance Target';
 
   @override
-  String get syncIntegrityLabel => 'Sync Integrity';
+  String get syncIntegrityLabel => 'Music match';
 
   @override
-  String get targetCalibrationTitle => 'Target Calibration';
+  String get targetCalibrationTitle => 'Run target';
 
   @override
   String get applyTargetsAction => 'Apply Targets';
@@ -527,4 +506,14 @@ class StradioStringsEn extends StradioStrings {
   @override
   String lockOptimalPaceLabel(String pace, String syncPct) =>
       'Lock Optimal Pace ($pace /km · $syncPct%)';
+
+  @override
+  String get sensitivityLowLabel => 'Low';
+
+  @override
+  String get sensitivityHighLabel => 'High';
+
+  @override
+  String get sensitivityHint =>
+      'Raise it if steps are missed. Lower it if steps are counted while you stand still.';
 }

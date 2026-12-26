@@ -16,6 +16,7 @@ class GlassLensRow extends StatefulWidget {
     required this.children,
     this.expand = false,
     this.dark = true,
+    this.inset = 0,
   });
 
   final int selected;
@@ -24,6 +25,9 @@ class GlassLensRow extends StatefulWidget {
   /// All choices share the full width evenly.
   final bool expand;
   final bool dark;
+
+  /// How much smaller the lens is than the area that can be tapped.
+  final double inset;
 
   @override
   State<GlassLensRow> createState() => _GlassLensRowState();
@@ -93,6 +97,7 @@ class _GlassLensRowState extends State<GlassLensRow>
           spot: _spot,
           target: () => _placeOf(widget.selected),
           dark: widget.dark,
+          inset: widget.inset,
         ),
         child: Row(
           mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
@@ -178,17 +183,19 @@ class _LensPainter extends CustomPainter {
     required this.spot,
     required this.target,
     required this.dark,
+    required this.inset,
   }) : super(repaint: slide);
 
   final AnimationController slide;
   final _LensSpot spot;
   final Rect? Function() target;
   final bool dark;
+  final double inset;
 
   @override
   void paint(Canvas canvas, Size size) {
     // The choices are laid out by now, so their places are known.
-    final to = target();
+    final to = target()?.deflate(inset);
     if (to == null) return;
     final rect = Rect.lerp(spot.from ?? to, to, slide.value)!;
     spot.now = rect;
