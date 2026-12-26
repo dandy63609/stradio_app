@@ -638,22 +638,27 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                               ),
                             ),
                             const SizedBox(width: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: StradioColors.glowCoralSoft,
-                                borderRadius: BorderRadius.circular(
-                                  StradioRadii.full,
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: StradioColors.glowCoralSoft,
+                                    borderRadius: BorderRadius.circular(
+                                      StradioRadii.full,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    isId ? '6 paket' : '6 packs',
+                                    style: StradioTypography.microCap(
+                                      color: StradioColors.textAccentDeep,
+                                    ).copyWith(letterSpacing: 0),
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                isId ? '6 paket' : '6 packs',
-                                style: StradioTypography.microCap(
-                                  color: StradioColors.textAccentDeep,
-                                ).copyWith(letterSpacing: 0),
                               ),
                             ),
                           ],
@@ -667,12 +672,16 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                               .copyWith(height: 1.15),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          _shortModeSubtitle(activePack),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: StradioTypography.metricLabel().copyWith(
-                            fontSize: 11,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _shortModeSubtitle(activePack),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: StradioTypography.metricLabel().copyWith(
+                              fontSize: 11,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -756,23 +765,29 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                                     ),
                                                     const SizedBox(width: 4),
                                                     Flexible(
-                                                      child: Text(
-                                                        previewing
-                                                            ? 'Stop'
-                                                            : (isId
-                                                                  ? 'Dengar'
-                                                                  : 'Listen'),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style:
-                                                            StradioTypography.microCap(
-                                                              color: StradioColors
-                                                                  .textOnDark,
-                                                            ).copyWith(
-                                                              fontSize: 12,
-                                                              letterSpacing: 0,
-                                                            ),
+                                                      child: FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        alignment:
+                                                            Alignment.center,
+                                                        child: Text(
+                                                          previewing
+                                                              ? 'Stop'
+                                                              : (isId
+                                                                    ? 'Dengar'
+                                                                    : 'Listen'),
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              StradioTypography.microCap(
+                                                                color: StradioColors
+                                                                    .textOnDark,
+                                                              ).copyWith(
+                                                                fontSize: 12,
+                                                                letterSpacing:
+                                                                    0,
+                                                              ),
+                                                        ),
                                                       ),
                                                     ),
                                                   ],
@@ -874,6 +889,7 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Flexible(
+                                      flex: 2,
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         child: Text(
@@ -887,25 +903,31 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                       ),
                                     ),
                                     const SizedBox(width: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 5,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: StradioColors.glowVioletSoft,
-                                        borderRadius: BorderRadius.circular(
-                                          StradioRadii.full,
+                                    Flexible(
+                                      flex: 3,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: StradioColors.glowVioletSoft,
+                                            borderRadius: BorderRadius.circular(
+                                              StradioRadii.full,
+                                            ),
+                                          ),
+                                          child: RollingNumber(
+                                            isId
+                                                ? '${syncIntegrity.round()}% cocok'
+                                                : '${syncIntegrity.round()}% match',
+                                            delay: _sheetGone,
+                                            style: StradioTypography.microCap(
+                                              color: StradioColors.twilightPlum,
+                                            ).copyWith(letterSpacing: 0),
+                                          ),
                                         ),
-                                      ),
-                                      child: RollingNumber(
-                                        isId
-                                            ? '${syncIntegrity.round()}% cocok'
-                                            : '${syncIntegrity.round()}% match',
-                                        delay: _sheetGone,
-                                        style: StradioTypography.microCap(
-                                          color: StradioColors.twilightPlum,
-                                        ).copyWith(letterSpacing: 0),
                                       ),
                                     ),
                                   ],
@@ -952,12 +974,16 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Flexible(
-                                      child: Text(
-                                        'Target pace',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: StradioTypography.metricLabel()
-                                            .copyWith(fontSize: 11),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Target pace',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: StradioTypography.metricLabel()
+                                              .copyWith(fontSize: 11),
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 4),

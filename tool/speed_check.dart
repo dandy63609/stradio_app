@@ -275,8 +275,14 @@ Future<void> _measureMoments() async {
         }
       },
     );
-    await app.tap(find.byKey(const Key('target_calibration_close_button')));
-    await _wait(2);
+    await _measureFrames(
+      'closing the target $i',
+      0,
+      during: () async {
+        await app.tap(find.byKey(const Key('target_calibration_close_button')));
+        await _wait(8);
+      },
+    );
     final start = find.byKey(const Key('swipe_to_start_pill'));
     await _measureFrames(
       'swipe to start $i',
@@ -288,7 +294,7 @@ Future<void> _measureMoments() async {
           Offset(track.width - 40, 0),
           const Duration(milliseconds: 500),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 800));
+        await _wait(6); // Long enough for the first frame of a new page.
       },
     );
     await _wait(3);
