@@ -1,6 +1,6 @@
-# Stradio content campaign: Instagram and TikTok
+# Stradio content campaign: Instagram, TikTok and YouTube Shorts
 
-Eight weeks, 4 January to 28 February 2027. Four videos a week, the same video on both platforms.
+Eight weeks, 4 January to 28 February 2027. Four videos a week, the same video on all three platforms.
 Audience: casual runners in Indonesia, 18 to 30, who run with earphones. Scripts are in Indonesian for that reason.
 
 ## The idea
@@ -17,13 +17,23 @@ Use Breakbeat Fvnky or Lari Ngacir, where music joins at 130 steps a minute and 
 
 | Phase | Weeks | What people see | App in the video | Ask |
 |---|---|---|---|---|
-| 1. Earn attention | 1 to 3 (4 to 24 Jan) | Running challenges, jokes, beats made from steps | The effect is heard, the app is not named. Name it if someone asks | Comment or follow |
+| 1. Earn attention | 1 to 3 (4 to 24 Jan) | Running challenges, jokes, beats made from steps | The effect is heard, the app is not named. Name it if someone asks | Comment or follow (subscribe on YouTube) |
 | 2. Make them curious | 4 to 5 (25 Jan to 7 Feb) | Same series, plus how three people are making it | Phone screen for a few seconds, name said once | "Mau nyoba? Komen LARI" |
 | 3. Invite | 6 to 8 (8 to 28 Feb) | Testers' runs, Ramadan runs | Clear in about half the videos | Become an Android tester, link in bio |
 
 Never pretend you found the app by accident. Put "lagi bikin Stradio" in the bio from day one. That keeps phase 1 honest and still low key.
 
 Ramadan is expected to start around 8 February 2027, so phase 3 uses ngabuburit and after-tarawih runs. Check the official date.
+
+## What changes per platform
+
+| | Instagram Reels | TikTok | YouTube Shorts |
+|---|---|---|---|
+| Words you type | Caption | Caption | Title. Use the caption line, and add one line of description |
+| Where the website link goes | Bio | Bio, if your account offers a link field | Channel profile. Links in Shorts comments and descriptions are not clickable |
+| Setting to check | None | Content disclosure, from phase 2 | Audience: these are for runners, not children, so "not made for kids". Made-for-kids videos lose their comments |
+
+Post the clean file on each one. The tap and hold differences, and the areas to keep clear, are in `marketing/videos/POSTING.md`.
 
 ## Four kinds of video
 
@@ -93,7 +103,7 @@ Length: 15 to 35 seconds. The hook is both spoken and on screen. Start mid-run, 
 
 - "Ini app apa?": "Namanya Stradio, lagi kami bikin sendiri. Masih versi tes di Android."
 - "Ada di iPhone?": "Lagi kami tes, belum gampang dipasang. Nanti gue kabarin di sini."
-- "Link dong": send the website link, in any week. The Android download is already public, so never say it is closed. Add: "Masih versi tes, kabarin kalau ada yang aneh ya."
+- "Link dong": send the website link, in any week. On YouTube, say "link di profil channel", because links in Shorts comments cannot be tapped. The Android download is already public, so never say it is closed. Add: "Masih versi tes, kabarin kalau ada yang aneh ya."
 
 Turn good questions into the next video with TikTok's video reply.
 
@@ -102,9 +112,9 @@ Turn good questions into the next video with TikTok's video reply.
 - One session a week, about two hours, for four videos. One runner, one person filming.
 - Record the app's sound for real: screen-record with internal audio on the running phone, film with another, and clap once to line them up. Do not add the beats afterwards. A faked demo costs trust when people try the app.
 - Test internal audio recording first. If your phone will not record it, record from the earphone output.
-- Vertical 9:16, text away from the bottom and right edge, subtitles always on.
+- Vertical 9:16, subtitles always on. At 1080x1920, keep faces and text out of the top 200 px, the bottom 420 px and the right 190 px. YouTube Shorts covers the most.
 - Film on a track, park or closed road. Never run while watching the screen, and keep one ear open near traffic.
-- Upload the clean file to each platform, never a copy with the other platform's watermark.
+- Upload the clean file to each platform, never a copy with another platform's watermark.
 
 ## Music rules
 
@@ -121,7 +131,7 @@ From phase 2, check TikTok's content disclosure setting before posting, since yo
 
 ## What to measure
 
-Every Sunday, write down for each video: views, average watch time, percent who watched past 3 seconds, sends, saves, follows, and questions about the app.
+Every Sunday, write down for each video on each platform: views, average watch time, percent who watched past 3 seconds, sends, saves, follows, and questions about the app.
 
 - Weak start (many leave in 3 seconds): keep the video idea, film a new hook.
 - Good start, weak finish: cut it shorter.
@@ -152,7 +162,7 @@ The bio link goes to https://stradio.dandy-adya2006.workers.dev.
 
 ## This week (26 December to 3 January)
 
-1. Reserve the same username on both platforms. Bio: "Musiknya mati kalau gue pelan. Lagi bikin Stradio."
+1. Reserve the same username on all three platforms. Bio: "Musiknya mati kalau gue pelan. Lagi bikin Stradio."
 2. Get Dhani's written OK for the two tracks.
 3. Film a 20-second test of the sound recording.
 4. Film scripts 1 to 4 in one session.

@@ -2,6 +2,8 @@
 
 One a day fills a month. The order below never puts two similar games back to back. The same file works on Instagram Reels, TikTok and YouTube Shorts. On Shorts, use the caption as the title.
 
+**YouTube only:** when you upload, set the audience to "not made for kids". These games are for runners, and cartoon drawings can make that easy to get wrong. YouTube turns comments off on made-for-kids videos, and most of these games need comments.
+
 | Day | Video | Caption | Pin this comment |
 |---|---|---|---|
 | 1 | 01 Jog in place | Send this to someone who can't keep up 👟 | Be honest, where did you lose it? |
@@ -39,7 +41,7 @@ One a day fills a month. The order below never puts two similar games back to ba
 ## Before you post
 
 - Get DDHANNi's written OK. The step drum is in most of the videos, and the songs are in 1, 2, 18, 23, 24 and 27.
-- Watch each video once with sound inside each app, as a draft. Buttons sit in slightly different places.
+- Watch each video once with sound inside each app, as a draft. Buttons sit in different places, and YouTube Shorts covers the most.
 - Pin a real result of your own on day 4. The 9.71 is only an example.
 - Test the gestures below on your own phone first. Apps roll them out account by account.
 - Video 25 promises a part 2 with the distance. Only post it if you will make one.
@@ -52,6 +54,7 @@ One a day fills a month. The order below never puts two similar games back to ba
 | Two quick taps | Like | Like | Like (not confirmed, test it) | 26 |
 | Hold the left or right edge | Opens a menu: 0.5x, 1x, 1.5x, 2x (seen on an Android phone, December 2026) | 2x speed while held, reports vary on which edge | 2x speed while held, rolled out during 2026 | 23 |
 
+- On YouTube Shorts, post 26 only after you have tested that a double tap likes the video. If it pauses instead, skip it there.
 - One tap pauses, so no game may ask people to tap along on the screen. Video 18 says to tap the table.
 - Video 23 is made at half speed on purpose. At 2x the song and the runner play at their normal speed, whether people use the menu or hold the edge.
 - Opening the comments shrinks the video and seems to cut off its top and bottom. Keep the main text and the game between about 240 and 1680 px from the top.
@@ -59,7 +62,9 @@ One a day fills a month. The order below never puts two similar games back to ba
 
 ## Keep these areas clear in new videos (1080x1920)
 
-Nothing important in the top 200 px, the bottom 300 px, or the right 140 px below the middle. These are safe estimates based on one Instagram screenshot. The apps change their layout, so check a draft.
+Nothing the game needs in the top 200 px, the bottom 420 px, or the right 190 px below the middle. Moving things may pass through those areas.
+
+This follows the stricter guides for YouTube Shorts. The guides disagree, and one keeps the bottom 672 px clear. The headline always carries the instruction, so the games still make sense there. Check a draft.
 
 ## Using the replies
 

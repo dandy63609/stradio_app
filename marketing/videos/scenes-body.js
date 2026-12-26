@@ -22,15 +22,15 @@ video({n:3,slug:'dont-blink',bpm:122,beats:60,style:'house',key:57,levels:[[0,1]
   const lx=keys(k,[[8,0],[9,-50],[12,50],[14,0],[18,0],[19,45],[22,-45],[24,0]]);circ(lx,0,112,VI,10);circ(lx,0,112*.52,MID);circ(lx+36,-38,24,'#fff');g.restore()}else line([[-200,0],[-90,42],[90,42],[200,0]],18,MID);
   for(const u of[-.75,-.4,0,.4,.75])line([[u*205,-Math.sqrt(1-u*u)*205*o-6],[u*245,-Math.sqrt(1-u*u)*205*o-56+(1-o)*110]],14,MID);line([[-180,-330-40*pain],[0,-372-50*pain],[180,-330-40*pain]],38,MID)})});
  if(pain>.35){const d=(k*.3)%1;g.globalAlpha=1-d;circ(170,1240+d*220,24,'#BFE3FF',7,MID,34);g.globalAlpha=1}
- if(!late){const n=Math.max(0,32-k)*60/122;txt(n.toFixed(1),540,1520,150,IV,{out:MID})}
+ if(!late){const n=Math.max(0,32-k)*60/122;txt(n.toFixed(1),540,1475,140,IV,{out:MID})}
  caps(k,[[0,8,'DON\u2019T BLINK|UNTIL THE DROP'],[8,16,'STILL OPEN?'],[16,24,'IT STINGS,|I KNOW'],[24,30,'ALMOST'],[30,32,'...'],[32,40,'BLINK!'],[40,44,'LEFT RIGHT|LEFT RIGHT'],[44,52,'BLINK!'],[52,55,'FAST!'],[55,60,'DID YOU|LAST?']],late?IV:MID,late?NI:CO)}})}
 
 { // 04 eyes follow the ball, head stays still
-const A=[[150,640],[880,640],[150,1500],[880,1500],[150,1070],[880,1070],[515,620],[515,1520]];const seq=[[0,4],[2,5],[4,4],[6,5],[8,6],[10,7],[12,6],[14,7],[16,0],[17,3],[18,0],[19,3],[20,1],[21,2],[22,1],[23,2],[24,0],[25,1],[26,3],[27,2],[28,0],[29,1],[30,3],[31,2],[32,6],[33,5],[34,7],[35,4],[36,6],[37,4],[38,7],[39,5],[40,0],[40.5,1],[41,3],[41.5,2],[42,0],[42.5,1],[43,3],[43.5,2],[44,6],[46,7]];
+const A=[[220,640],[810,640],[220,1400],[810,1400],[220,1020],[810,1020],[515,620],[515,1410]];const seq=[[0,4],[2,5],[4,4],[6,5],[8,6],[10,7],[12,6],[14,7],[16,0],[17,3],[18,0],[19,3],[20,1],[21,2],[22,1],[23,2],[24,0],[25,1],[26,3],[27,2],[28,0],[29,1],[30,3],[31,2],[32,6],[33,5],[34,7],[35,4],[36,6],[37,4],[38,7],[39,5],[40,0],[40.5,1],[41,3],[41.5,2],[42,0],[42.5,1],[43,3],[43.5,2],[44,6],[46,7]];
 const cues=seq.map(([b,p],i)=>({b,p,s:'note',m:[0,7,3,10,5,12,15,-2][p]}));const pos=k=>{const a=prev(cues,k)||cues[0],n=next(cues,k)||a,d=n.b-a.b||1,u=ss(0,1,cl((k-a.b)/d*1.12-.12)),p=A[a.p],q=A[n.p];return[mix(p[0],q[0],u),mix(p[1],q[1],u)-Math.sin(u*Math.PI)*60*(d>1?1:.4)]};
-video({n:4,slug:'eyes-only',bpm:108,beats:48,style:'synth',key:57,levels:[[0,1],[8,2],[16,3],[44,1]],cues,draw(k){fill(DP);for(let i=0;i<9;i++)ring(515,1070,((i*110+k*28)%990)+20,PU,8,.5);
- for(const p of A)ring(p[0],p[1],64,'rgba(245,240,232,.28)',7);const p=pos(k),lx=cl((p[0]-515)/330,-1,1),ly=cl((p[1]-1070)/380,-1,1);
- face(515,1060,.52,{skin:SK[3],hair:'cap',hc:CO,lx:lx*1.05,ly:ly*1.05,mouth:k>40&&k<44?'teeth':'flat',iris:MID});
+video({n:4,slug:'eyes-only',bpm:108,beats:48,style:'synth',key:57,levels:[[0,1],[8,2],[16,3],[44,1]],cues,draw(k){fill(DP);for(let i=0;i<9;i++)ring(515,1020,((i*110+k*28)%990)+20,PU,8,.5);
+ for(const p of A)ring(p[0],p[1],64,'rgba(245,240,232,.28)',7);const p=pos(k),lx=cl((p[0]-515)/295,-1,1),ly=cl((p[1]-1020)/380,-1,1);
+ face(515,1010,.52,{skin:SK[3],hair:'cap',hc:CO,lx:lx*1.05,ly:ly*1.05,mouth:k>40&&k<44?'teeth':'flat',iris:MID});
  for(let i=9;i>0;i--){const q=pos(Math.max(0,k-i*.045));g.globalAlpha=.09*(10-i)*.6;circ(q[0],q[1],58-i*3.5,OR)}g.globalAlpha=1;const c=prev(cues,k);burst(...A[c.p],since(cues,k)*1.3,IV,75,8);orb(p[0],p[1],60,CO);
  caps(k,[[0,8,'HEAD STILL|EYES ONLY'],[8,16,'UP AND DOWN'],[16,24,'CORNERS'],[24,32,'ALL FOUR'],[32,40,'DON\u2019T MOVE|YOUR HEAD'],[40,44,'TOO FAST?'],[44,48,'DID YOUR|HEAD MOVE?']],IV,DP)}})}
 
@@ -62,9 +62,9 @@ video({n:7,slug:'eyebrows',bpm:112,beats:48,style:'log',key:57,levels:[[0,1],[8,
 { // 08 pat your legs, clap your hands
 const bar=[[0,'P'],[1,'C'],[2,'P'],[2.5,'P'],[3,'C']],bar2=[[0,'P'],[.5,'P'],[1,'C'],[2,'P'],[2.5,'P'],[3,'C'],[3.5,'C']];const cues=[];for(let b=4;b<44;b+=4)for(const[o,t]of(b>=28&&b<40?bar2:bar))cues.push({b:b+o,t,s:t=='P'?'thump':'clap',v:1.25});
 video({n:8,slug:'pat-clap',bpm:100,beats:48,style:'funk',key:59,mot:2,levels:[[0,0],[12,2],[20,3],[44,1]],cues,draw(k){fill(IV);waves(700,.75,k,{side:1.6});g.fillStyle=PL;g.fillRect(0,694,W,H);
- const p=bump(cues.filter(c=>c.t=='P'),k,.16,.3),c=bump(cues.filter(c=>c.t=='C'),k,.2,.3),X=c*230,Yp=p*120;fs(P('M90,1650 C120,1300 260,1230 400,1240 L430,1960 L60,1960Z'),CO,10);fs(P('M990,1650 C960,1300 820,1230 680,1240 L650,1960 L1020,1960Z'),CO,10);
- for(const m of[1,-1])hand(540-m*(265-X),1010+Yp-c*40,.78,-m,0,{skin:SK[0],r:m*(.12-.34*c)*-1,cuff:OR});if(c>.6)burst(540,900,since(cues.filter(q=>q.t=='C'),k)*1.4,IV,150,12);if(p>.3)for(const x of[275,805])burst(x,1180,since(cues.filter(q=>q.t=='P'),k)*1.5,OR,90,8);
- box(-20,1375,1120,190,0,MID);circ(270,1470,82,null,10,IV);for(const q of cues){const x=270+(q.b-k)*225;if(x<-90||x>1180)continue;const past=q.b<k;g.globalAlpha=past?cl(1-(k-q.b)*3):1;const s=past?1+(k-q.b)*1.2:1;circ(x,1470,52*s,q.t=='P'?CO:VI,8);txt(q.t=='P'?'PAT':'CLAP',x,1482,32*s,MID);g.globalAlpha=1}
+ const p=bump(cues.filter(c=>c.t=='P'),k,.16,.3),c=bump(cues.filter(c=>c.t=='C'),k,.2,.3),X=c*230,Yp=p*120;fs(P('M90,1590 C120,1240 260,1170 400,1180 L430,1960 L60,1960Z'),CO,10);fs(P('M990,1590 C960,1240 820,1170 680,1180 L650,1960 L1020,1960Z'),CO,10);
+ for(const m of[1,-1])hand(540-m*(265-X),950+Yp-c*40,.78,-m,0,{skin:SK[0],r:m*(.12-.34*c)*-1,cuff:OR});if(c>.6)burst(540,840,since(cues.filter(q=>q.t=='C'),k)*1.4,IV,150,12);if(p>.3)for(const x of[275,805])burst(x,1120,since(cues.filter(q=>q.t=='P'),k)*1.5,OR,90,8);
+ box(-20,1300,1120,180,0,MID);circ(270,1390,78,null,10,IV);for(const q of cues){const x=270+(q.b-k)*225;if(x<-90||x>1180)continue;const past=q.b<k;g.globalAlpha=past?cl(1-(k-q.b)*3):1;const s=past?1+(k-q.b)*1.2:1;circ(x,1390,52*s,q.t=='P'?CO:VI,8);txt(q.t=='P'?'PAT':'CLAP',x,1402,32*s,MID);g.globalAlpha=1}
  caps(k,[[0,4,'PAT YOUR LEGS|CLAP YOUR HANDS'],[4,12,'PAT. CLAP.|PAT-PAT CLAP.'],[12,20,'AGAIN'],[20,28,'WITH THE BAND'],[28,40,'NEW ONE!|DOUBLE UP'],[40,44,'BACK TO EASY'],[44,48,'YOU\u2019RE THE|DRUMMER NOW']],MID,IV)}})}
 
 { // 09 catch: balls fly in, close your hand on the beat

@@ -23,6 +23,7 @@ const limb=(pts,w,c,o=8)=>{line(pts,w+o*2,MID);line(pts,w,c)};
 const ring=(x,y,r,c,w=9,a=1,ry)=>{g.save();g.globalAlpha=cl(a);circ(x,y,r,null,w,c,ry);g.restore()};
 const burst=(x,y,d,c,r=130,n=10)=>{if(d<0||d>1)return;const e=1-Math.pow(1-d,3);ring(x,y,r*(.8+e),c,16*(1-e)+3,1-d);g.save();g.globalAlpha=1-d;for(let j=0;j<n;j++){const a=j/n*TAU+.3,q=r*(1+e*1.05),z=q+48*(1-e);line([[x+Math.cos(a)*q,y+Math.sin(a)*q],[x+Math.cos(a)*z,y+Math.sin(a)*z]],9,c)}g.restore()};
 function txt(s,x,y,size,col,{max=900,pop=1,out=null,al='center',w=800}={}){g.save();g.font=`${w} ${size}px S`;g.letterSpacing=(-size*.025)+'px';const m=g.measureText(s).width;if(m>max){size*=max/m;g.font=`${w} ${size}px S`;g.letterSpacing=(-size*.025)+'px'}
+ if(al=='center')pop=Math.min(pop,1050/g.measureText(s).width);// a popping headline stays on screen
  g.translate(x,y);g.scale(pop,pop);g.textAlign=al;g.lineJoin='round';if(out){g.strokeStyle=out;g.lineWidth=size*.17;g.strokeText(s,0,0)}g.fillStyle=col;g.fillText(s,0,0);g.restore()}
 // headline captions: [from,to,'LINE|LINE',colour?]
 function caps(k,list,col=MID,out=null){for(const[a,b,s,c]of list){if(k<a||k>=b)continue;const d=k-a,pop=a<=0?1:1+.25*Math.exp(-d*7)*Math.cos(d*10),L=s.split('|');
