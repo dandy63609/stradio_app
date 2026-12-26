@@ -470,12 +470,17 @@ class _PreRunIgnitionScreenState extends State<PreRunIgnitionScreen>
                                 ),
                               ),
                               const SizedBox(width: 7),
-                              Text(
-                                isId
-                                    ? 'Musik mengikuti langkahmu'
-                                    : 'Music that follows your steps',
-                                style: StradioTypography.metricLabel(
-                                  color: StradioColors.textOnDark,
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    isId
+                                        ? 'Musik mengikuti langkahmu'
+                                        : 'Music that follows your steps',
+                                    style: StradioTypography.metricLabel(
+                                      color: StradioColors.textOnDark,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
