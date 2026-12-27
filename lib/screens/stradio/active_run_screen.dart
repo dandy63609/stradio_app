@@ -132,6 +132,9 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
   int _gapReadings = 0;
   int _sleptSeconds = 0;
 
+  final StrideCalibration _calibration =
+      StradioPreferencesService.loadStrideCalibration();
+
   AlgorithmVariant get _primaryVariant => AlgorithmVariant.a1MidpointRaw;
   List<DetectionEvent> get _primaryDetections =>
       _liveDetections[_primaryVariant] ?? const [];
@@ -254,6 +257,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
     _distanceEstimator = StepDistanceEstimator(
       fallbackActivity: _labSettings.activity,
       heightCm: widget.userHeightCm,
+      calibration: _calibration,
     );
   }
 
@@ -881,6 +885,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       activeDurationSeconds: _activeDurationSeconds,
       targetBpm: _labSettings.targetBpm,
       heightCm: widget.userHeightCm,
+      calibration: _calibration,
       overrideStepCount: _primaryDetections.length,
     );
     final health = RunMetricsCalculator.analyzeSensorHealth(
@@ -920,6 +925,8 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
           soundPackId: _audioEngine.activePackId,
           language: widget.language,
           alreadySaved: savedOk,
+          detections: _primaryDetections,
+          userHeightCm: widget.userHeightCm,
         ),
       ),
     );
@@ -1264,6 +1271,7 @@ class _ActiveRunScreenState extends State<ActiveRunScreen>
       liveCadenceSpm: _currentLiveCadenceSpm(),
       activity: _labSettings.activity,
       heightCm: widget.userHeightCm,
+      calibration: _calibration,
       fallbackSpeedKmh: RunMetricsCalculator.estimateSpeedKmh(
         distanceKm: distanceKm,
         activeDurationSeconds: _activeDurationSeconds,

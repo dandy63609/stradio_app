@@ -25,6 +25,8 @@ class StradioPreferencesService {
   static const _keyHasSeenAudioRecommendation = 'has_seen_audio_recommendation';
   static const _keyActiveSoundPack = 'stradio_active_sound_pack';
   static const _keyStrideSensitivity = 'stradio_stride_sensitivity';
+  static const _keyWalkStride = 'stradio_walk_stride';
+  static const _keyRunStride = 'stradio_run_stride';
   static const _keyTargetPaceSecondsPerKm = 'stradio_target_pace_sec_per_km';
   static const _keyTargetDistanceKm = 'stradio_target_distance_km';
   static const double defaultStrideSensitivity = 1.68;
@@ -129,6 +131,23 @@ class StradioPreferencesService {
     final p = _prefs ?? await SharedPreferences.getInstance();
     _prefs = p;
     await p.setBool(_keyDarkMode, isDark);
+  }
+
+  /// The runner's own step length, once they entered a real distance.
+  static StrideCalibration loadStrideCalibration() => StrideCalibration(
+    walk: _prefs?.getDouble(_keyWalkStride),
+    run: _prefs?.getDouble(_keyRunStride),
+  );
+
+  static Future<void> saveStrideCalibration(StrideCalibration value) async {
+    final p = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = p;
+    for (final (key, own) in [
+      (_keyWalkStride, value.walk),
+      (_keyRunStride, value.run),
+    ]) {
+      own == null ? await p.remove(key) : await p.setDouble(key, own);
+    }
   }
 
   /// Loads the saved [StradioUserProfile] or returns the default profile.

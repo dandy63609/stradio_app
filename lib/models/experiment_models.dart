@@ -37,10 +37,15 @@ class StradioUserProfile {
     return trimmed.isEmpty ? defaultNickname : trimmed;
   }
 
-  /// Validated height in centimeters (100 to 240 cm), or null if unset/out of range.
+  /// Heights the settings accept. Every stride is sized by it, so a slip such
+  /// as 100 instead of 170 would make each run far too short.
+  static const double minHeightCm = 120;
+  static const double maxHeightCm = 230;
+
+  /// The height, or null when it is not set or not believable.
   double? get validHeightCm {
     final h = heightCm;
-    if (h == null || h < 100.0 || h > 240.0) return null;
+    if (h == null || h < minHeightCm || h > maxHeightCm) return null;
     return h;
   }
 
@@ -108,6 +113,17 @@ class StradioUserProfile {
       favoriteSoundscapeIds: favs,
     );
   }
+}
+
+/// The runner's own step length compared with the average one, learned from a
+/// distance they entered (for example from a treadmill). Null while unknown.
+class StrideCalibration {
+  const StrideCalibration({this.walk, this.run});
+
+  static const none = StrideCalibration();
+
+  final double? walk;
+  final double? run;
 }
 
 /// Factor C: activity performed during a trial.
@@ -229,11 +245,11 @@ String conditionId(
 /// Signal-processing parameters shared by all algorithms in the comparison.
 class AlgorithmParameters {
   const AlgorithmParameters({
-    this.smoothingSamples = 7,
+    this.smoothingSamples = 9,
     this.windowDurationMs = 1000,
     this.minimumStepIntervalMs = 260,
     this.k = 1.5,
-    this.minWindowSpreadMps2 = 2.2,
+    this.minWindowSpreadMps2 = 1.9,
     this.minPeakProminenceMps2 = 0.45,
   });
 
@@ -246,7 +262,7 @@ class AlgorithmParameters {
     final clamped = sensitivity.clamp(0.8, 2.4);
     final ratio = 1.68 / clamped;
     return AlgorithmParameters(
-      minWindowSpreadMps2: (2.2 * ratio).clamp(1.4, 3.6),
+      minWindowSpreadMps2: (1.9 * ratio).clamp(1.3, 3.2),
       minPeakProminenceMps2: (0.45 * ratio).clamp(0.25, 0.90),
     );
   }

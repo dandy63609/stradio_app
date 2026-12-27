@@ -17,6 +17,7 @@ const double _small = 13;
 
 /// Tappable areas of the page.
 const Rect summaryShareButton = Rect.fromLTWH(20, 664, 350, 52);
+const Rect summaryDistance = Rect.fromLTWH(20, 194, 116, 82);
 const Rect summaryNewRunButton = Rect.fromLTWH(20, 732, 350, 56);
 
 final ShareCardScene cadenceSummaryScene = _page(ChartPart.all);

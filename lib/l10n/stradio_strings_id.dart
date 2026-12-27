@@ -212,6 +212,27 @@ class StradioStringsId extends StradioStrings {
   String get startNewRunAction => 'Mulai lari baru';
 
   @override
+  String get correctDistanceAction => 'Jaraknya kurang pas?';
+
+  @override
+  String get correctDistanceTitle => 'Berapa jarak sebenarnya?';
+
+  @override
+  String get correctDistanceBody =>
+      'Stradio memperkirakan jarak dari langkahmu. Masukkan angka di treadmill atau rutemu, lalu Stradio mempelajari panjang langkahmu untuk lari berikutnya.';
+
+  @override
+  String get correctDistanceField => 'Jarak dalam km';
+
+  @override
+  String correctDistanceError(String steps) =>
+      'Angka itu tidak cocok dengan $steps langkah. Cek lagi angkanya.';
+
+  @override
+  String get correctDistanceDone =>
+      'Sudah dikoreksi. Lari berikutnya memakai panjang langkahmu sendiri.';
+
+  @override
   String get savingRunAction => 'Menyimpan sesi...';
 
   @override
@@ -418,7 +439,11 @@ class StradioStringsId extends StradioStrings {
   String get heightFieldLabel => 'Tinggi badan (cm)';
 
   @override
-  String get heightErrorRange => 'Masukkan tinggi antara 100 dan 240 cm';
+  String get heightErrorRange => 'Masukkan tinggi antara 120 dan 230 cm';
+
+  @override
+  String get ownStrideNote =>
+      'Panjang langkahmu dipelajari dari lari sebelumnya. Menyimpan tinggi akan meresetnya.';
 
   @override
   String get earphoneGuideAction => 'Tips earphone';

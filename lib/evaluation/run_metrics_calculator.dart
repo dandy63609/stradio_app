@@ -92,7 +92,11 @@ class RunSummaryMetrics {
 ///
 /// Shared by the live screen and the post-run summary so both always agree.
 class StepDistanceEstimator {
-  StepDistanceEstimator({required this.fallbackActivity, this.heightCm});
+  StepDistanceEstimator({
+    required this.fallbackActivity,
+    this.heightCm,
+    this.calibration = StrideCalibration.none,
+  });
 
   static const int _cadenceWindowNs = 5000000000;
 
@@ -102,11 +106,13 @@ class StepDistanceEstimator {
   /// Stride used only while cadence is unknown (first step after a stop).
   final Activity fallbackActivity;
   final double? heightCm;
+  final StrideCalibration calibration;
 
   final _recentStepsNs = ListQueue<int>();
-  double _meters = 0.0;
+  double _walkedMeters = 0.0;
+  double _ranMeters = 0.0;
 
-  double get distanceKm => _meters / 1000.0;
+  double get distanceKm => (_walkedMeters + _ranMeters) / 1000.0;
 
   void addStep(DetectionEvent step) {
     final ts = step.peakTimestampNs;
@@ -124,11 +130,18 @@ class StepDistanceEstimator {
       final spanSeconds = (ts - _recentStepsNs.first) / 1e9;
       cadenceSpm = (_recentStepsNs.length - 1) * 60.0 / spanSeconds;
     }
-    _meters += RunMetricsCalculator.strideLengthMeters(
+    final meters = RunMetricsCalculator.strideLengthMeters(
       fallbackActivity,
       heightCm: heightCm,
       cadenceSpm: cadenceSpm,
+      calibration: calibration,
     );
+    final spm = cadenceSpm ?? RunMetricsCalculator._usualSpm(fallbackActivity);
+    if (spm >= RunMetricsCalculator._runningSpm) {
+      _ranMeters += meters;
+    } else {
+      _walkedMeters += meters;
+    }
   }
 }
 
@@ -137,40 +150,63 @@ class StepDistanceEstimator {
 class RunMetricsCalculator {
   const RunMetricsCalculator._();
 
-  /// Standardized, height-calibrated, or cadence-adaptive stride length estimate in meters.
+  /// Average step length in metres at a cadence, for a height of 170 cm.
+  ///
+  /// Walking up to 140: 76 adults on a treadmill, mean height 171 cm
+  /// (CADENCE-Adults, PMC6337834). Running from 150: between novice runners
+  /// (1.00 m at 162, PMC7607923) and experienced ones outdoors (1.10 m at 165,
+  /// "Individual optimal step frequency during outdoor running").
+  static const _strideTable = [
+    (spm: 45.0, meters: 0.30),
+    (spm: 68.0, meters: 0.40),
+    (spm: 84.0, meters: 0.48),
+    (spm: 96.0, meters: 0.56),
+    (spm: 106.0, meters: 0.63),
+    (spm: 114.0, meters: 0.71),
+    (spm: 121.0, meters: 0.77),
+    (spm: 129.0, meters: 0.83),
+    (spm: 140.0, meters: 0.86),
+    (spm: 150.0, meters: 0.94),
+    (spm: 162.0, meters: 1.03),
+    (spm: 170.0, meters: 1.10),
+    (spm: 180.0, meters: 1.18),
+    (spm: 195.0, meters: 1.30),
+  ];
+
+  /// Cadence assumed while it is still unknown.
+  static double _usualSpm(Activity activity) => switch (activity) {
+    Activity.walking => 114.0,
+    Activity.jogging => 160.0,
+  };
+
+  /// Steps at least this fast count as running.
+  static const double _runningSpm = 140;
+
+  static double _averageStride(double spm) {
+    if (spm <= _strideTable.first.spm) return _strideTable.first.meters;
+    for (var i = 1; i < _strideTable.length; i++) {
+      final low = _strideTable[i - 1];
+      final high = _strideTable[i];
+      if (spm > high.spm) continue;
+      final part = (spm - low.spm) / (high.spm - low.spm);
+      return low.meters + part * (high.meters - low.meters);
+    }
+    return _strideTable.last.meters;
+  }
+
+  /// Length of one step in metres, from cadence and the runner's own
+  /// [calibration], or their height while that is unknown.
   static double strideLengthMeters(
     Activity activity, {
     double? heightCm,
     double? cadenceSpm,
+    StrideCalibration calibration = StrideCalibration.none,
   }) {
-    if (cadenceSpm != null && cadenceSpm > 0) {
-      final heightScale =
-          (heightCm != null && heightCm >= 100.0 && heightCm <= 240.0)
-          ? (heightCm / 170.0)
-          : 1.0;
-      final double baseStride;
-      if (cadenceSpm < 130.0) {
-        // Walking (~80..130 SPM) -> 0.80m..0.92m (~10:00–11:00 /km around 105–115 SPM)
-        final t = ((cadenceSpm - 80.0) / 50.0).clamp(0.0, 1.0);
-        baseStride = 0.80 + t * 0.12;
-      } else {
-        // Running (130..185+ SPM) -> 0.96m..1.30m
-        final t = ((cadenceSpm - 130.0) / 55.0).clamp(0.0, 1.0);
-        baseStride = 0.96 + t * 0.34;
-      }
-      return baseStride * heightScale;
-    }
-
-    if (heightCm != null && heightCm >= 100.0 && heightCm <= 240.0) {
-      return switch (activity) {
-        Activity.walking => heightCm * 0.00415,
-        Activity.jogging => heightCm * 0.0055,
-      };
-    }
-    return switch (activity) {
-      Activity.walking => 0.74,
-      Activity.jogging => 0.95,
-    };
+    final spm = cadenceSpm != null && cadenceSpm > 0
+        ? cadenceSpm
+        : _usualSpm(activity);
+    final own = spm >= _runningSpm ? calibration.run : calibration.walk;
+    return _averageStride(spm) * (own ?? (heightCm ?? 170) / 170);
   }
 
   /// Estimates real-time instantaneous speed (km/h) from live rolling [liveCadenceSpm]
@@ -179,6 +215,7 @@ class RunMetricsCalculator {
     required double liveCadenceSpm,
     required Activity activity,
     double? heightCm,
+    StrideCalibration calibration = StrideCalibration.none,
     double fallbackSpeedKmh = 0.0,
   }) {
     if (liveCadenceSpm > 0) {
@@ -186,6 +223,7 @@ class RunMetricsCalculator {
         activity,
         heightCm: heightCm,
         cadenceSpm: liveCadenceSpm,
+        calibration: calibration,
       );
       final raw = (liveCadenceSpm * strideM * 60.0) / 1000.0;
       return raw.isFinite ? math.min(raw, 35.0) : fallbackSpeedKmh;
@@ -204,9 +242,15 @@ class RunMetricsCalculator {
     required int steps,
     required Activity activity,
     double? heightCm,
+    StrideCalibration calibration = StrideCalibration.none,
   }) {
     if (steps <= 0) return 0.0;
-    return (steps * strideLengthMeters(activity, heightCm: heightCm)) / 1000.0;
+    final stride = strideLengthMeters(
+      activity,
+      heightCm: heightCm,
+      calibration: calibration,
+    );
+    return steps * stride / 1000.0;
   }
 
   /// Distance in kilometers for a whole run, sizing each stride from the cadence
@@ -219,6 +263,7 @@ class RunMetricsCalculator {
     required int totalSteps,
     required Activity activity,
     double? heightCm,
+    StrideCalibration calibration = StrideCalibration.none,
   }) {
     if (totalSteps <= 0) return 0.0;
     if (detections.isEmpty) {
@@ -226,14 +271,57 @@ class RunMetricsCalculator {
         steps: totalSteps,
         activity: activity,
         heightCm: heightCm,
+        calibration: calibration,
       );
     }
     final estimator = StepDistanceEstimator(
       fallbackActivity: activity,
       heightCm: heightCm,
+      calibration: calibration,
     );
     detections.forEach(estimator.addStep);
     return estimator.distanceKm * totalSteps / detections.length;
+  }
+
+  /// Learns the runner's own step length from the distance a run really had.
+  /// Returns null when [actualKm] cannot belong to these steps.
+  ///
+  /// The smaller part of a mixed run (under a fifth) keeps what was known.
+  static StrideCalibration? calibrate({
+    required List<DetectionEvent> detections,
+    required int totalSteps,
+    required double actualKm,
+    required Activity activity,
+    double? heightCm,
+    StrideCalibration calibration = StrideCalibration.none,
+  }) {
+    if (detections.isEmpty || totalSteps <= 0 || actualKm <= 0) return null;
+    final estimator = StepDistanceEstimator(
+      fallbackActivity: activity,
+      heightCm: heightCm,
+      calibration: calibration,
+    );
+    detections.forEach(estimator.addStep);
+    final actual = actualKm * 1000 * detections.length / totalSteps;
+    final walked = estimator._walkedMeters;
+    final ran = estimator._ranMeters;
+    final total = walked + ran;
+    final byHeight = (heightCm ?? 170) / 170;
+
+    var walk = calibration.walk;
+    var run = calibration.run;
+    if (ran < total / 5) {
+      walk = (walk ?? byHeight) * (actual - ran) / walked;
+    } else if (walked < total / 5) {
+      run = (run ?? byHeight) * (actual - walked) / ran;
+    } else {
+      walk = (walk ?? byHeight) * actual / total;
+      run = (run ?? byHeight) * actual / total;
+    }
+    for (final own in [walk, run]) {
+      if (own != null && (own < 0.5 || own > 1.8)) return null;
+    }
+    return StrideCalibration(walk: walk, run: run);
   }
 
   /// Speed in km/h from distance (km) and active elapsed duration (seconds).
@@ -324,41 +412,56 @@ class RunMetricsCalculator {
     return score.clamp(0.0, 100.0);
   }
 
-  /// Builds a time-bucketed cadence series (in SPM) across the recording
-  /// duration for the Post-Run Pace & Cadence consistency chart.
+  /// When each step was taken on the run timer, in seconds from the first one.
+  ///
+  /// Step timestamps keep running during a pause, the run timer does not. Long
+  /// gaps between steps therefore only count for the time the timer has left.
+  static List<double> _timerSeconds(
+    List<DetectionEvent> detections,
+    double activeDurationSeconds,
+  ) {
+    const longGap = StepDistanceEstimator._maxStepGapNs / 1e9;
+    final gaps = [
+      for (var i = 1; i < detections.length; i++)
+        math.max(
+          0.0,
+          (detections[i].peakTimestampNs - detections[i - 1].peakTimestampNs) /
+              1e9,
+        ),
+    ];
+    var moving = 0.0;
+    var waiting = 0.0;
+    for (final gap in gaps) {
+      gap > longGap ? waiting += gap : moving += gap;
+    }
+    final waitingShare = waiting > 0
+        ? ((activeDurationSeconds - moving) / waiting).clamp(0.0, 1.0)
+        : 0.0;
+    var time = 0.0;
+    return [
+      if (detections.isNotEmpty) 0.0,
+      for (final gap in gaps) time += gap > longGap ? gap * waitingShare : gap,
+    ];
+  }
+
+  /// Cadence (SPM) in [bucketCount] equal parts of the run, pauses left out,
+  /// for the Cadence Flow chart.
   static List<double> buildCadenceBuckets({
     required List<DetectionEvent> detections,
-    required int? startTimestampNs,
-    required int? endTimestampNs,
+    required double activeDurationSeconds,
     int bucketCount = 8,
   }) {
-    if (bucketCount <= 0 ||
-        detections.isEmpty ||
-        startTimestampNs == null ||
-        endTimestampNs == null ||
-        endTimestampNs <= startTimestampNs) {
-      return const [];
-    }
-
-    final totalSpanNs = endTimestampNs - startTimestampNs;
-    final bucketSpanNs = totalSpanNs / bucketCount;
-    if (bucketSpanNs <= 0) return const [];
-    final bucketDurationMinutes = (bucketSpanNs / 1e9) / 60.0;
-    if (bucketDurationMinutes <= 0) return const [];
+    if (bucketCount <= 0 || detections.length < 2) return const [];
+    final times = _timerSeconds(detections, activeDurationSeconds);
+    final bucketSeconds = times.last / bucketCount;
+    if (bucketSeconds <= 0) return const [];
 
     final counts = List<int>.filled(bucketCount, 0);
-    for (final d in detections) {
-      final offset = d.peakTimestampNs - startTimestampNs;
-      if (offset < 0) continue;
-      var index = (offset / bucketSpanNs).floor();
-      if (index >= bucketCount) index = bucketCount - 1;
-      counts[index]++;
+    // The first step only starts the clock.
+    for (final time in times.skip(1)) {
+      counts[math.min((time / bucketSeconds).floor(), bucketCount - 1)]++;
     }
-
-    return [
-      for (final c in counts)
-        (c / bucketDurationMinutes).clamp(0.0, 260.0),
-    ];
+    return [for (final c in counts) (c * 60 / bucketSeconds).clamp(0.0, 260.0)];
   }
 
   /// Length of one split: a kilometre, shorter for short runs and longer when a
@@ -379,6 +482,7 @@ class RunMetricsCalculator {
     required Activity activity,
     required double activeDurationSeconds,
     double? heightCm,
+    StrideCalibration calibration = StrideCalibration.none,
   }) {
     if (detections.length < 2 || detections.length != totalSteps) {
       return const [];
@@ -386,6 +490,7 @@ class RunMetricsCalculator {
     final estimator = StepDistanceEstimator(
       fallbackActivity: activity,
       heightCm: heightCm,
+      calibration: calibration,
     );
     final distances = <double>[];
     for (final step in detections) {
@@ -393,41 +498,23 @@ class RunMetricsCalculator {
       distances.add(estimator.distanceKm);
     }
 
-    // Step timestamps keep running during a pause, the run timer does not. Long
-    // gaps between steps therefore only count for the time the timer has left.
-    double gapAt(int i) => math.max(
-      0,
-      (detections[i].peakTimestampNs - detections[i - 1].peakTimestampNs) / 1e9,
-    );
-    const longGap = StepDistanceEstimator._maxStepGapNs / 1e9;
-    var moving = 0.0;
-    var waiting = 0.0;
-    for (var i = 1; i < detections.length; i++) {
-      final gap = gapAt(i);
-      gap > longGap ? waiting += gap : moving += gap;
-    }
-    final waitingShare = waiting > 0
-        ? ((activeDurationSeconds - moving) / waiting).clamp(0.0, 1.0)
-        : 0.0;
+    final times = _timerSeconds(detections, activeDurationSeconds);
 
     final length = splitLengthKm(distances.last);
     // Measured in quarters, which are then joined four at a time.
     final quarter = length / 4;
     final quarters = <({double seconds, int steps})>[];
-    var time = 0.0;
     var quarterStart = 0.0;
     var steps = 1;
     for (var i = 1; i < detections.length; i++) {
-      final gap = gapAt(i);
-      final before = time;
-      time += gap > longGap ? gap * waitingShare : gap;
       steps++;
       final end = (quarters.length + 1) * quarter;
       if (distances[i] < end) continue;
       // The line is crossed somewhere within this step.
       final stride = distances[i] - distances[i - 1];
       final part = stride > 0 ? (end - distances[i - 1]) / stride : 1.0;
-      final crossing = before + (time - before) * part.clamp(0.0, 1.0);
+      final crossing =
+          times[i - 1] + (times[i] - times[i - 1]) * part.clamp(0.0, 1.0);
       quarters.add((seconds: crossing - quarterStart, steps: steps));
       quarterStart = crossing;
       steps = 0;
@@ -458,6 +545,7 @@ class RunMetricsCalculator {
     int? targetBpm,
     int bucketCount = 8,
     double? heightCm,
+    StrideCalibration calibration = StrideCalibration.none,
     int? overrideStepCount,
     List<double>? fallbackCadenceBucketsSpm,
   }) {
@@ -484,6 +572,7 @@ class RunMetricsCalculator {
       totalSteps: totalSteps,
       activity: activity,
       heightCm: heightCm,
+      calibration: calibration,
     );
     final speedKmh = estimateSpeedKmh(
       distanceKm: distanceKm,
@@ -506,8 +595,7 @@ class RunMetricsCalculator {
     );
     final computedBuckets = buildCadenceBuckets(
       detections: detections,
-      startTimestampNs: startTs,
-      endTimestampNs: endTs,
+      activeDurationSeconds: durationSec,
       bucketCount: bucketCount,
     );
     final buckets = computedBuckets.isNotEmpty
@@ -530,6 +618,7 @@ class RunMetricsCalculator {
         activity: activity,
         activeDurationSeconds: durationSec,
         heightCm: heightCm,
+        calibration: calibration,
       ),
     );
   }
@@ -585,4 +674,3 @@ class RunMetricsCalculator {
     );
   }
 }
-

@@ -114,6 +114,12 @@ abstract class StradioStrings {
   String syncPercentLabel(int percent);
   String get exportIgStoryAction;
   String get startNewRunAction;
+  String get correctDistanceAction;
+  String get correctDistanceTitle;
+  String get correctDistanceBody;
+  String get correctDistanceField;
+  String correctDistanceError(String steps);
+  String get correctDistanceDone;
   String get savingRunAction;
 
   // --- Share Studio (Phase 3B) ---
@@ -214,6 +220,7 @@ abstract class StradioStrings {
   String get languageLabel;
   String get heightFieldLabel;
   String get heightErrorRange;
+  String get ownStrideNote;
   String get earphoneGuideAction;
   String get clearHistoryAction;
   String get clearHistoryDialogTitle;

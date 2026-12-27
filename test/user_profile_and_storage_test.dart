@@ -87,11 +87,11 @@ void main() {
       () {
         expect(
           RunMetricsCalculator.strideLengthMeters(Activity.walking),
-          closeTo(0.74, 1e-6),
+          closeTo(0.71, 1e-6),
         );
         expect(
           RunMetricsCalculator.strideLengthMeters(Activity.jogging),
-          closeTo(0.95, 1e-6),
+          closeTo(1.015, 1e-3),
         );
 
         expect(
@@ -99,22 +99,28 @@ void main() {
             Activity.walking,
             heightCm: 170.0,
           ),
-          closeTo(170.0 * 0.00415, 1e-6),
+          closeTo(0.71, 1e-6),
         );
         expect(
           RunMetricsCalculator.strideLengthMeters(
             Activity.jogging,
             heightCm: 170.0,
           ),
-          closeTo(170.0 * 0.0055, 1e-6),
+          closeTo(1.015, 1e-3),
         );
 
         final customDistanceKm = RunMetricsCalculator.estimateDistanceKm(
           steps: 1000,
           activity: Activity.walking,
-          heightCm: 170.0,
+          heightCm: 187.0,
         );
-        expect(customDistanceKm, closeTo(0.7055, 1e-4));
+        expect(customDistanceKm, closeTo(0.71 * 1.1, 1e-4));
+
+        // A slip such as 100 instead of 170 would shorten every run.
+        for (final slip in [17.0, 100.0, 119.0, 231.0]) {
+          expect(StradioUserProfile(heightCm: slip).validHeightCm, isNull);
+        }
+        expect(const StradioUserProfile(heightCm: 155).validHeightCm, 155);
       },
     );
 

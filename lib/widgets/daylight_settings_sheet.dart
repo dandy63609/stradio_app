@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/stradio_strings.dart';
 import '../models/experiment_models.dart';
+import '../services/preferences_service.dart';
 import '../theme/stradio_theme.dart';
 import 'glass_surface.dart';
 import 'motion/glass_lens.dart';
@@ -59,11 +62,14 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
   late TextEditingController _heightController;
   String? _heightError;
   bool _clearing = false;
+  bool _hasOwnStride = false;
 
   @override
   void initState() {
     super.initState();
     _profile = widget.profile;
+    final own = StradioPreferencesService.loadStrideCalibration();
+    _hasOwnStride = own.walk != null || own.run != null;
     _heightController = TextEditingController(
       text: _profile.validHeightCm?.round().toString() ?? '',
     );
@@ -89,12 +95,27 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
       return;
     }
     final parsed = double.tryParse(raw);
-    if (parsed == null || parsed < 100 || parsed > 240) {
+    if (parsed == null ||
+        parsed < StradioUserProfile.minHeightCm ||
+        parsed > StradioUserProfile.maxHeightCm) {
       setState(() => _heightError = s.heightErrorRange);
       return;
     }
-    setState(() => _heightError = null);
+    setState(() {
+      _heightError = null;
+      _hasOwnStride = false;
+    });
+    unawaited(
+      StradioPreferencesService.saveStrideCalibration(StrideCalibration.none),
+    );
     _commitProfile(_profile.copyWith(heightCm: parsed));
+  }
+
+  /// A new height counts without pressing Save, which is easy to miss.
+  void _leaveHeight() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final saved = _profile.validHeightCm?.round().toString() ?? '';
+    if (_heightController.text.trim() != saved) _saveHeight();
   }
 
   Future<void> _confirmAndClearHistory() async {
@@ -283,8 +304,8 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                       controller: _heightController,
                       keyboardType: TextInputType.number,
                       // The number keyboard of an iPhone has no key to close it.
-                      onTapOutside: (_) =>
-                          FocusManager.instance.primaryFocus?.unfocus(),
+                      onTapOutside: (_) => _leaveHeight(),
+                      onSubmitted: (_) => _leaveHeight(),
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(3),
@@ -293,6 +314,9 @@ class _DaylightSettingsSheetState extends State<DaylightSettingsSheet> {
                         labelText: s.heightFieldLabel,
                         hintText: '170',
                         errorText: _heightError,
+                        errorMaxLines: 2,
+                        helperText: _hasOwnStride ? s.ownStrideNote : null,
+                        helperMaxLines: 2,
                         filled: true,
                         fillColor: Colors.white.withValues(alpha: 0.56),
                         border: OutlineInputBorder(

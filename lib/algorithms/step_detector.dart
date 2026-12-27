@@ -83,6 +83,21 @@ class StepDetector {
     this.useLinearAcceleration = false,
   });
 
+  /// A step must rise at least this share of the recent movement range above
+  /// the last valley. Half (the plain midpoint) loses the lighter leg when the
+  /// phone sits in a trouser pocket.
+  static const double _riseShare = 0.36;
+
+  /// A top this much earlier than the recent rhythm is a second bump of the
+  /// same step, unless it is nearly as strong as the steps before it.
+  static const double _earlyShare = 0.6;
+  static const int _earlyLimitNs = 340000000;
+  static const double _strongShare = 0.75;
+
+  /// After a longer gap the rhythm starts over.
+  static const int _rhythmGapNs = 1500000000;
+  static const int _rhythmSteps = 6;
+
   final ThresholdAlgorithm algorithm;
   final AlgorithmParameters parameters;
 
@@ -91,7 +106,7 @@ class StepDetector {
   /// with causal high-pass gravity removal fallback if `ux,uy,uz` were not populated).
   final bool useLinearAcceleration;
 
-  final _rawBuffer = ListQueue<double>();
+  final _rawBuffer = ListQueue<_WindowEntry>();
   var _rawSum = 0.0;
   final _window = ListQueue<_WindowEntry>();
 
@@ -102,10 +117,14 @@ class StepDetector {
   double? _sPrev2;
   double? _sPrev1;
   double? _tPrev1;
-  double _hysteresisPrev1 = 0.0;
   int? _tsPrev1;
   int? _indexPrev1;
   bool _stationaryPrev1 = true;
+
+  /// Lowest value since the last step.
+  double _valley = double.infinity;
+  final _recentGapsNs = ListQueue<int>();
+  final _recentRises = ListQueue<double>();
 
   var _armed = true;
   int? _lastStepNs;
@@ -117,6 +136,38 @@ class StepDetector {
       algorithm == ThresholdAlgorithm.adaptiveMidpoint
       ? midpointThreshold(window)
       : meanStdThreshold(window, parameters.k);
+
+  static T _middle<T extends num>(Iterable<T> values) =>
+      (values.toList()..sort())[values.length ~/ 2];
+
+  /// Whether a top is the second bump of the step before it (heel, then toe).
+  bool _isSecondBump(double rise, int tsNs) {
+    final last = _lastStepNs;
+    if (last == null || _recentGapsNs.length < 4) return false;
+    final earlyNs = math.min(
+      _earlyLimitNs,
+      _earlyShare * _middle(_recentGapsNs),
+    );
+    return tsNs - last < earlyNs &&
+        rise < _strongShare * _middle(_recentRises);
+  }
+
+  void _rememberRhythm(double rise, int tsNs) {
+    final last = _lastStepNs;
+    if (last == null) return;
+    final gapNs = tsNs - last;
+    if (gapNs >= _rhythmGapNs) {
+      _recentGapsNs.clear();
+      _recentRises.clear();
+      return;
+    }
+    _recentGapsNs.addLast(gapNs);
+    _recentRises.addLast(rise);
+    if (_recentGapsNs.length > _rhythmSteps) {
+      _recentGapsNs.removeFirst();
+      _recentRises.removeFirst();
+    }
+  }
 
   double _extractMagnitude(SensorSample sample) {
     if (!useLinearAcceleration) {
@@ -135,12 +186,16 @@ class StepDetector {
   }
 
   DetectorOutput addSample(SensorSample sample) {
-    // 1. Causal moving average.
+    // 1. Causal moving average. Limited in time as well, for phones that send
+    // fewer than 100 readings per second.
     final magnitude = _extractMagnitude(sample);
-    _rawBuffer.addLast(magnitude);
+    _rawBuffer.addLast(_WindowEntry(sample.timestampNs, magnitude));
     _rawSum += magnitude;
-    if (_rawBuffer.length > parameters.smoothingSamples) {
-      _rawSum -= _rawBuffer.removeFirst();
+    final oldestNs =
+        sample.timestampNs - parameters.smoothingSamples * 10000000;
+    while (_rawBuffer.length > parameters.smoothingSamples ||
+        _rawBuffer.first.timestampNs < oldestNs) {
+      _rawSum -= _rawBuffer.removeFirst().value;
     }
     final smoothed = _rawSum / _rawBuffer.length;
 
@@ -152,14 +207,19 @@ class StepDetector {
     final tPrev1 = _tPrev1;
     final tsPrev1 = _tsPrev1;
     if (sPrev1 != null && sPrev2 != null && tPrev1 != null && tsPrev1 != null) {
+      final isMidpoint = algorithm == ThresholdAlgorithm.adaptiveMidpoint;
+      final rise = sPrev1 - _valley;
       final isPeak =
           sPrev1 >= sPrev2 &&
           sPrev1 > smoothed &&
-          sPrev1 > tPrev1 + _hysteresisPrev1;
+          (isMidpoint
+              ? sPrev1 >= tPrev1 && !_isSecondBump(rise, tsPrev1)
+              : sPrev1 > tPrev1 && _armed);
       final intervalOk =
           _lastStepNs == null ||
           tsPrev1 - _lastStepNs! >= parameters.minimumStepIntervalMs * 1000000;
-      if (isPeak && !_stationaryPrev1 && _armed && intervalOk) {
+      if (isPeak && !_stationaryPrev1 && intervalOk) {
+        _rememberRhythm(rise, tsPrev1);
         step = DetectionEvent(
           detectionId: _stepCount,
           sampleIndex: _indexPrev1!,
@@ -170,8 +230,10 @@ class StepDetector {
         _stepCount++;
         _lastStepNs = tsPrev1;
         _armed = false;
+        _valley = double.infinity;
       }
     }
+    if (smoothed < _valley) _valley = smoothed;
 
     // 3. Add s[i] to the window, drop old values, and compute T[i] in a single pass.
     _window.addLast(_WindowEntry(sample.timestampNs, smoothed));
@@ -198,7 +260,9 @@ class StepDetector {
 
     final double rawThreshold;
     if (algorithm == ThresholdAlgorithm.adaptiveMidpoint) {
-      rawThreshold = (maxVal + minVal) / 2;
+      rawThreshold =
+          _valley +
+          math.max(parameters.minPeakProminenceMps2, _riseShare * spread);
     } else {
       final mean = sum / count;
       var squares = 0.0;
@@ -213,17 +277,13 @@ class StepDetector {
     final currentThreshold = isStationary
         ? rawThreshold + (parameters.minWindowSpreadMps2 - spread) * 0.5
         : rawThreshold;
-    final hysteresis = algorithm == ThresholdAlgorithm.adaptiveMidpoint
-        ? math.max(parameters.minPeakProminenceMps2, spread * 0.12)
-        : 0.0;
 
-    // 5. Valley confirmation: re-arm only once the signal drops cleanly below threshold - hysteresis.
-    if (smoothed < currentThreshold - hysteresis) _armed = true;
+    // 5. Mean + SD re-arms only once the signal drops below its threshold.
+    if (smoothed < currentThreshold) _armed = true;
 
     _sPrev2 = _sPrev1;
     _sPrev1 = smoothed;
     _tPrev1 = currentThreshold;
-    _hysteresisPrev1 = hysteresis;
     _tsPrev1 = sample.timestampNs;
     _indexPrev1 = sample.sampleIndex;
     _stationaryPrev1 = isStationary;

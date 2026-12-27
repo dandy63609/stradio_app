@@ -128,10 +128,10 @@ void main() {
       final samples = [
         _sample(0, 0, 9.0),
         _sample(1, 100, 15.0), // Peak 1
-        _sample(2, 200, 13.0), // Stays well above threshold (~11.0), not a true valley
-        _sample(3, 400, 16.0), // Second peak candidate, but detector not re-armed
+        _sample(2, 200, 14.0), // Hardly lower, not a true valley
+        _sample(3, 400, 16.0), // Second peak candidate, rises too little
         _sample(4, 500, 12.0),
-        _sample(5, 600, 8.0),  // Dips below threshold -> now re-arms
+        _sample(5, 600, 8.0),  // A clear valley
         _sample(6, 800, 15.0), // Peak 2 accepted
         _sample(7, 900, 8.0),
       ];
@@ -213,6 +213,59 @@ void main() {
         expect(detections.length, 1);
       },
     );
+
+    group('on the move', () {
+      List<DetectionEvent> steps(List<SensorSample> samples) =>
+          StepDetector.replay(
+            samples,
+            algorithm: ThresholdAlgorithm.adaptiveMidpoint,
+            parameters: AlgorithmParameters.forSensitivity(1.68),
+          );
+
+      for (final (name, share) in [('light', 0.45), ('normal', 1.0)]) {
+        for (final spm in [100, 125, 165, 185]) {
+          test('counts both legs at $spm spm, second leg $name', () {
+            final found = steps(_strides(spm: spm, steps: 200, second: share));
+            expect(found.length, closeTo(200, 2));
+          });
+        }
+      }
+
+      test('the axis the phone moves along makes no difference', () {
+        List<SensorSample> along(Axis3 axis) =>
+            _strides(spm: 120, steps: 100, second: 0.6, axis: axis);
+        final counts = {
+          for (final axis in Axis3.values) steps(along(axis)).length,
+        };
+        expect(counts, hasLength(1));
+        expect(counts.single, closeTo(100, 2));
+      });
+
+      test('heel and toe of one step count once', () {
+        final found = steps(
+          _strides(spm: 105, steps: 200, second: 0.9, toe: 0.45),
+        );
+        expect(found.length, closeTo(200, 4));
+      });
+
+      test('a sprint straight after walking counts every step', () {
+        final walk = _strides(spm: 95, steps: 60, second: 0.7);
+        final sprint = _strides(
+          spm: 185,
+          steps: 200,
+          second: 0.8,
+          strength: 9,
+          from: walk.last.timestampNs + 10000000,
+        );
+        expect(steps([...walk, ...sprint]).length, closeTo(260, 4));
+      });
+
+      test('a sensor with 50 readings per second counts the same', () {
+        final all = _strides(spm: 165, steps: 200, second: 0.6);
+        final half = [for (var i = 0; i < all.length; i += 2) all[i]];
+        expect(steps(half).length, closeTo(200, 3));
+      });
+    });
 
     test('AlgorithmParameters.forSensitivity scales spread and prominence monotonically', () {
       final lowSens = AlgorithmParameters.forSensitivity(0.8);
@@ -612,6 +665,49 @@ void main() {
       }
     });
   });
+}
+
+enum Axis3 { x, y, z }
+
+/// Steps as a phone in a trouser pocket feels them: the leg next to the phone
+/// hits with [strength], the other with a [second] share of it. [toe] adds a
+/// later bump to each step.
+List<SensorSample> _strides({
+  required int spm,
+  required int steps,
+  required double second,
+  double strength = 6,
+  double toe = 0,
+  int from = 0,
+  Axis3 axis = Axis3.z,
+}) {
+  final period = 60000 / spm;
+  double bump(double ms, double at, double width) {
+    final x = (ms - at) / width;
+    return x.abs() < 1 ? (1 + math.cos(x * math.pi)) / 2 : 0;
+  }
+
+  return [
+    for (var ms = 0; ms < steps * period; ms += 10)
+      () {
+        final step = ms ~/ period;
+        final inStep = ms - step * period;
+        final force = strength * (step.isEven ? 1 : second);
+        final size =
+            9.81 -
+            1.2 +
+            force * bump(inStep, period * 0.35, 110) +
+            force * toe * bump(inStep, period * 0.35 + 230, 90);
+        return SensorSample(
+          recordingId: 'strides',
+          sampleIndex: ms ~/ 10,
+          timestampNs: from + ms * 1000000,
+          axMps2: axis == Axis3.x ? size : 0,
+          ayMps2: axis == Axis3.y ? size : 0,
+          azMps2: axis == Axis3.z ? size : 0,
+        );
+      }(),
+  ];
 }
 
 SensorSample _sample(int index, int ms, double magnitude) {

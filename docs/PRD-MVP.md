@@ -65,6 +65,7 @@ By detecting footsteps in real-time ($<30\ \text{ms}$) using raw smartphone acce
 - **FR-1.2:** The app must compute dynamic thresholds using the **Adaptive Midpoint + Gravity** algorithm:
   $$T(t) = \frac{\max(\text{window}) + \min(\text{window})}{2}$$
   over a 1000 ms sliding window with 3-sample causal moving-average smoothing.
+  *Since v0.1.15* a step is a top that rises at least 36% of the recent range $\max - \min$ above the last valley (9-sample smoothing). The plain midpoint lost the lighter leg of people who carry the phone in a trouser pocket, up to half of all steps. A second, clearly weaker bump sooner than 60% of the recent rhythm (toe after heel) is ignored. Checked on 117 walks and jogs of 24 people ([MotionSense](https://github.com/mmalekzadeh/motion-sense)): average step error 5% before, 0.5% walking and 1.2% jogging now, at the same delay.
 - **FR-1.3:** The engine must enforce a **1.2 m/s² stationary noise gate** (`minWindowSpreadMps2`) to produce exactly 0 steps when the phone is idle or resting on a table.
 - **FR-1.4:** The engine must enforce a **250 ms refractory lockout** between consecutive confirmed steps to eliminate heel-to-toe double triggers (capping at 240 SPM).
 - **FR-1.5:** Total detection latency from sensor sample arrival to step event dispatch must not exceed **30 ms**.

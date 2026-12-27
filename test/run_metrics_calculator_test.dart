@@ -51,8 +51,7 @@ void main() {
       expect(
         RunMetricsCalculator.buildCadenceBuckets(
           detections: const [],
-          startTimestampNs: null,
-          endTimestampNs: null,
+          activeDurationSeconds: 0,
         ),
         isEmpty,
       );
@@ -63,20 +62,20 @@ void main() {
         steps: 100,
         activity: Activity.walking,
       );
-      expect(distanceWalk, closeTo(0.074, 1e-6));
+      expect(distanceWalk, closeTo(0.071, 1e-6));
 
       final distanceJog = RunMetricsCalculator.estimateDistanceKm(
         steps: 1000,
         activity: Activity.jogging,
       );
-      expect(distanceJog, closeTo(0.95, 1e-6));
+      expect(distanceJog, closeTo(1.015, 1e-6));
 
-      // 0.95 km in 300 seconds (5 minutes) -> 11.4 km/h
+      // 1.015 km in 300 seconds (5 minutes) -> 12.18 km/h
       final speed = RunMetricsCalculator.estimateSpeedKmh(
         distanceKm: distanceJog,
         activeDurationSeconds: 300,
       );
-      expect(speed, closeTo(11.4, 1e-4));
+      expect(speed, closeTo(12.18, 1e-4));
 
       // 165 steps in 60 seconds -> 165 SPM -> 100% Rhythm Score against 165 BPM
       final spm = RunMetricsCalculator.averageCadenceSpm(
@@ -120,13 +119,12 @@ void main() {
 
       final buckets = RunMetricsCalculator.buildCadenceBuckets(
         detections: detections,
-        startTimestampNs: 0,
-        endTimestampNs: 10000000000,
+        activeDurationSeconds: 10,
         bucketCount: 4,
       );
       expect(buckets.length, 4);
       for (final b in buckets) {
-        expect(b, greaterThan(0));
+        expect(b, closeTo(120, 20));
       }
     });
 
@@ -174,22 +172,123 @@ void main() {
       expect(gappedHealth.isHealthy, isFalse);
     });
 
-    test('estimates realistic live walking (10-11 /km) and running pace from rolling cadence', () {
-      // Normal walking at ~108 SPM (~5.5-5.8 km/h -> ~10:20-10:55 /km)
-      final walkSpeed = RunMetricsCalculator.estimateLiveSpeedKmh(
-        liveCadenceSpm: 108.0,
-        activity: Activity.walking,
-      );
-      final walkSecPerKm = 3600.0 / walkSpeed;
-      expect(walkSecPerKm, inInclusiveRange(600.0, 660.0));
+    test('speed matches people measured on a treadmill and outdoors', () {
+      // Cadence -> km/h. Walking: CADENCE-Adults (PMC6337834). Running: novice
+      // runners (PMC7607923) and experienced runners outdoors.
+      for (final (spm, kmh, room) in [
+        (83.8, 2.41, 0.2),
+        (96.1, 3.22, 0.2),
+        (105.8, 4.02, 0.2),
+        (113.6, 4.83, 0.2),
+        (121.5, 5.63, 0.2),
+        (129.0, 6.44, 0.2),
+        (139.9, 7.24, 0.2),
+        (162.3, 9.76, 0.6),
+        (165.0, 10.9, 0.8),
+      ]) {
+        final speed = RunMetricsCalculator.estimateLiveSpeedKmh(
+          liveCadenceSpm: spm,
+          activity: Activity.walking,
+        );
+        expect(speed, closeTo(kmh, room), reason: '$spm spm');
+      }
+    });
 
-      // Jogging at 165 SPM (~11-12.5 km/h -> ~4:48-5:27 /km)
-      final runSpeed = RunMetricsCalculator.estimateLiveSpeedKmh(
-        liveCadenceSpm: 165.0,
+    test('a faster cadence never gives a slower pace', () {
+      double speed(int spm) => RunMetricsCalculator.estimateLiveSpeedKmh(
+        liveCadenceSpm: spm.toDouble(),
         activity: Activity.jogging,
       );
-      final runSecPerKm = 3600.0 / runSpeed;
-      expect(runSecPerKm, inInclusiveRange(280.0, 340.0));
+      for (var spm = 41; spm < 230; spm++) {
+        expect(speed(spm), greaterThan(speed(spm - 1)), reason: '$spm spm');
+      }
+    });
+
+    test('a pause leaves the cadence chart alone', () {
+      final first = _stepsAt(110, count: 800);
+      final second = _stepsAt(
+        110,
+        count: 800,
+        startNs: first.last.peakTimestampNs + 600 * 1000000000,
+      );
+      final running = 1598 * 60 / 110;
+      final summary = RunMetricsCalculator.computeSummary(
+        detections: [...first, ...second],
+        samples: const [],
+        activity: Activity.walking,
+        activeDurationSeconds: running,
+      );
+      expect(summary.averageCadenceSpm, closeTo(110, 1));
+      for (final part in summary.cadenceBucketsSpm) {
+        expect(part, closeTo(summary.averageCadenceSpm, 2));
+      }
+    });
+
+    group('own step length', () {
+      StrideCalibration? learn(
+        List<DetectionEvent> steps,
+        double km, {
+        double? heightCm,
+        StrideCalibration known = StrideCalibration.none,
+      }) => RunMetricsCalculator.calibrate(
+        detections: steps,
+        totalSteps: steps.length,
+        actualKm: km,
+        activity: Activity.walking,
+        heightCm: heightCm,
+        calibration: known,
+      );
+      double km(
+        List<DetectionEvent> steps,
+        StrideCalibration own, {
+        double? heightCm,
+      }) => RunMetricsCalculator.estimateRunDistanceKm(
+        detections: steps,
+        totalSteps: steps.length,
+        activity: Activity.walking,
+        heightCm: heightCm,
+        calibration: own,
+      );
+
+      test('the corrected run shows exactly the distance entered', () {
+        final walk = _stepsAt(120, count: 1200);
+        final run = _stepsAt(165, count: 1600);
+        final mixed = [
+          ...walk,
+          ..._stepsAt(
+            165,
+            count: 1600,
+            startNs: walk.last.peakTimestampNs + 5000000000,
+          ),
+        ];
+        for (final (steps, real) in [(walk, 1.0), (run, 1.5), (mixed, 2.7)]) {
+          for (final height in [null, 155.0, 185.0]) {
+            final own = learn(steps, real, heightCm: height)!;
+            expect(km(steps, own, heightCm: height), closeTo(real, 1e-6));
+          }
+        }
+      });
+
+      test('a second correction replaces the first', () {
+        final walk = _stepsAt(120, count: 1200);
+        final first = learn(walk, 1.0)!;
+        final second = learn(walk, 0.9, known: first)!;
+        expect(km(walk, second), closeTo(0.9, 1e-6));
+      });
+
+      test('a walk teaches walking only', () {
+        final own = learn(_stepsAt(120, count: 1200), 1.0)!;
+        expect(own.walk, isNotNull);
+        expect(own.run, isNull);
+      });
+
+      test('refuses a distance these steps cannot have covered', () {
+        final walk = _stepsAt(120, count: 1200);
+        for (final typo in [0.0, 0.1, 10.0]) {
+          expect(learn(walk, typo), isNull, reason: '$typo km');
+        }
+        expect(learn(const [], 1), isNull);
+      });
     });
 
     test(
@@ -239,7 +338,7 @@ void main() {
           totalSteps: 600,
           activity: Activity.walking,
         );
-        expect(km, closeTo(0.70, 0.02));
+        expect(km, closeTo(0.635, 0.02));
       },
     );
 

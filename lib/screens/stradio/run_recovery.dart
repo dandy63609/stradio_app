@@ -10,6 +10,7 @@ import '../../models/experiment_models.dart';
 import '../../models/sound_pack.dart';
 import '../../services/phone_settings.dart';
 import '../../services/posthog_service.dart';
+import '../../services/preferences_service.dart';
 import '../../services/recording_repository.dart';
 import '../../theme/stradio_theme.dart';
 import 'post_run_summary_screen.dart';
@@ -90,6 +91,7 @@ Future<void> offerRunRecovery(
     activeDurationSeconds: snapshot.activeDurationSeconds,
     targetBpm: snapshot.targetBpm,
     heightCm: userHeightCm,
+    calibration: StradioPreferencesService.loadStrideCalibration(),
     overrideStepCount: stepCount,
   );
 
@@ -106,6 +108,8 @@ Future<void> offerRunRecovery(
         postHogService: postHogService,
         soundPackId: soundPackId,
         language: language,
+        detections: detections,
+        userHeightCm: userHeightCm,
       ),
     ),
   );

@@ -213,6 +213,27 @@ class StradioStringsEn extends StradioStrings {
   String get startNewRunAction => 'Start new run';
 
   @override
+  String get correctDistanceAction => 'Distance not right?';
+
+  @override
+  String get correctDistanceTitle => 'What was the real distance?';
+
+  @override
+  String get correctDistanceBody =>
+      'Stradio estimates distance from your steps. Enter what the treadmill or your route showed, and it learns your step length for the next runs.';
+
+  @override
+  String get correctDistanceField => 'Distance in km';
+
+  @override
+  String correctDistanceError(String steps) =>
+      'That does not fit $steps steps. Check the number.';
+
+  @override
+  String get correctDistanceDone =>
+      'Corrected. Your next runs use your own step length.';
+
+  @override
   String get savingRunAction => 'Saving run...';
 
   @override
@@ -419,7 +440,11 @@ class StradioStringsEn extends StradioStrings {
   String get heightFieldLabel => 'Height in cm';
 
   @override
-  String get heightErrorRange => 'Enter height between 100 and 240 cm';
+  String get heightErrorRange => 'Enter height between 120 and 230 cm';
+
+  @override
+  String get ownStrideNote =>
+      'Your step length was learned from a run. Saving a height resets it.';
 
   @override
   String get earphoneGuideAction => 'Earphone tips';

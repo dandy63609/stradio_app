@@ -1079,6 +1079,33 @@ void main() {
           await tester.tapAt(tester.getCenter(find.text('Settings')));
           await tester.pumpAndSettle();
           expect(tester.testTextInput.isVisible, isFalse);
+
+          // A height counts without pressing Save; a slip is refused.
+          Future<void> typeHeight(String text) async {
+            await tap('settings_height_field');
+            await tester.enterText(
+              find.byKey(const Key('settings_height_field')),
+              text,
+            );
+            await tester.pump();
+            await tester.testTextInput.receiveAction(TextInputAction.done);
+            await tester.pumpAndSettle();
+          }
+
+          await typeHeight('163');
+          expect(
+            StradioPreferencesService.loadUserProfile().validHeightCm,
+            163,
+          );
+          await typeHeight('16');
+          expect(
+            find.text('Enter height between 120 and 230 cm'),
+            findsOneWidget,
+          );
+          expect(
+            StradioPreferencesService.loadUserProfile().validHeightCm,
+            163,
+          );
           await tap('settings_sheet_close_button');
 
           await expectReachable('swipe_to_start_pill');

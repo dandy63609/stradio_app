@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stradio_app/evaluation/run_metrics_calculator.dart';
+import 'package:stradio_app/l10n/stradio_strings.dart';
 import 'package:stradio_app/models/experiment_models.dart';
 import 'package:stradio_app/screens/stradio/post_run_summary_screen.dart';
 import 'package:stradio_app/services/posthog_service.dart';
+import 'package:stradio_app/services/preferences_service.dart';
 import 'package:stradio_app/services/recording_repository.dart';
 import 'package:stradio_app/widgets/glass_action_track.dart';
 import 'package:stradio_app/widgets/motion/bending_slider.dart';
@@ -69,34 +72,107 @@ Future<void Function(T)> _pumpWith<T>(
 
 void main() {
   group('Run summary', () {
-    Widget summary({RunSummaryMetrics metrics = _metrics}) =>
-        PostRunSummaryScreen(
-          recording: SavedRecording(
-            recordingId: 'R1',
-            createdAt: DateTime(2026, 12, 26, 7, 15),
-            config: const ExperimentConfig(
-              participantId: 'x',
-              activity: Activity.jogging,
-              phonePlacement: PhonePlacement.hand,
-              placementDetail: '',
-              trialNumber: 1,
-            ),
-            samples: const [],
-            liveStepCount: metrics.totalSteps,
-            replayDetections: const {},
+    Widget summary({
+      RunSummaryMetrics metrics = _metrics,
+      List<DetectionEvent> detections = const [],
+      AppLanguage language = AppLanguage.en,
+    }) => PostRunSummaryScreen(
+      recording: SavedRecording(
+        recordingId: 'R1',
+        createdAt: DateTime(2026, 12, 26, 7, 15),
+        config: const ExperimentConfig(
+          participantId: 'x',
+          activity: Activity.jogging,
+          phonePlacement: PhonePlacement.hand,
+          placementDetail: '',
+          trialNumber: 1,
+        ),
+        samples: const [],
+        liveStepCount: metrics.totalSteps,
+        replayDetections: const {},
+      ),
+      metrics: metrics,
+      sensorHealth: const SensorHealthReport(
+        sampleCount: 1,
+        requestedRateHz: 100,
+        effectiveRateHz: 100,
+        sampleDrops: 0,
+        latestTimestampNs: 0,
+      ),
+      store: FileRecordingStore(),
+      postHogService: PostHogTelemetryService(enabled: false),
+      alreadySaved: true,
+      detections: detections,
+      language: language,
+    );
+
+    testWidgets('a wrong distance can be corrected and is remembered', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await StradioPreferencesService.saveStrideCalibration(
+        StrideCalibration.none,
+      );
+      // 1,500 steps at 125 spm for 12 minutes: 6 km/h on a treadmill, 1.2 km.
+      final steps = [
+        for (var i = 0; i < 1500; i++)
+          DetectionEvent(
+            detectionId: i,
+            sampleIndex: i,
+            peakTimestampNs: i * 480000000,
+            outputTimestampNs: i * 480000000 + 10000000,
+            thresholdMps2: 11,
           ),
-          metrics: metrics,
-          sensorHealth: const SensorHealthReport(
-            sampleCount: 1,
-            requestedRateHz: 100,
-            effectiveRateHz: 100,
-            sampleDrops: 0,
-            latestTimestampNs: 0,
+      ];
+      final before = RunMetricsCalculator.computeSummary(
+        detections: steps,
+        samples: const [],
+        activity: Activity.jogging,
+        activeDurationSeconds: 720,
+        targetBpm: 125,
+      );
+      expect(before.distanceKm, closeTo(1.2, 0.05));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: summary(
+            metrics: before,
+            detections: steps,
+            language: AppLanguage.id,
           ),
-          store: FileRecordingStore(),
-          postHogService: PostHogTelemetryService(enabled: false),
-          alreadySaved: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> enter(String km) async {
+        await tester.enterText(
+          find.byKey(const Key('correct_distance_field')),
+          km,
         );
+        await tester.tap(find.byKey(const Key('correct_distance_save_button')));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byKey(const Key('correct_distance_button')));
+      await tester.pumpAndSettle();
+      await enter('12,5');
+      expect(find.textContaining('tidak cocok'), findsOneWidget);
+      await enter('1,25');
+      expect(find.byKey(const Key('correct_distance_dialog')), findsNothing);
+      final page = tester.widget<ShareCardView>(
+        find.byKey(const Key('cadence_summary_page')),
+      );
+      expect(page.data.distance, '1.25');
+      expect(page.data.pace, '9:36');
+      final own = StradioPreferencesService.loadStrideCalibration();
+      expect(own.walk, isNotNull);
+      expect(own.run, isNull);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await StradioPreferencesService.saveStrideCalibration(
+        StrideCalibration.none,
+      );
+    });
 
     ShareCardScene scene(WidgetTester tester) => tester
         .widget<ShareCardView>(find.byKey(const Key('cadence_summary_page')))

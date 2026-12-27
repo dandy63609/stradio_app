@@ -2,16 +2,19 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../evaluation/run_metrics_calculator.dart';
 import '../../l10n/stradio_strings.dart';
 import '../../models/experiment_models.dart';
 import '../../models/sound_pack.dart';
 import '../../services/posthog_service.dart';
+import '../../services/preferences_service.dart';
 import '../../services/recording_repository.dart';
 import '../../theme/stradio_theme.dart';
 import '../../widgets/share/cadence_summary_scene.dart';
 import '../../widgets/share/share_card_canvas.dart';
+import '../../widgets/share/share_card_graphics.dart';
 import '../../widgets/share/share_card_view.dart';
 import '../../widgets/share/share_run_rhythm_sheet.dart';
 
@@ -29,6 +32,8 @@ class PostRunSummaryScreen extends StatefulWidget {
     this.soundPackId = SoundPackId.breakbeatFvnky,
     this.language = AppLanguage.en,
     this.alreadySaved = false,
+    this.detections = const [],
+    this.userHeightCm,
   });
 
   final SavedRecording recording;
@@ -40,6 +45,10 @@ class PostRunSummaryScreen extends StatefulWidget {
   final AppLanguage language;
   final bool alreadySaved;
 
+  /// The steps behind [metrics]. Without them the distance cannot be corrected.
+  final List<DetectionEvent> detections;
+  final double? userHeightCm;
+
   @override
   State<PostRunSummaryScreen> createState() => _PostRunSummaryScreenState();
 }
@@ -49,8 +58,11 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
   bool _saving = false;
   late bool _saved;
 
-  late final ShareCardData _data = ShareCardData(
-    metrics: widget.metrics,
+  late RunSummaryMetrics _metrics = widget.metrics;
+  late ShareCardData _data = _describe();
+
+  ShareCardData _describe() => ShareCardData(
+    metrics: _metrics,
     soundPack: StradioSoundPack.byId(widget.soundPackId),
     completedAt: widget.recording.createdAt,
     language: widget.language,
@@ -110,10 +122,56 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
   void _openShareSheet() {
     ShareRunRhythmSheet.show(
       context,
-      metrics: widget.metrics,
+      metrics: _metrics,
       soundPack: StradioSoundPack.byId(widget.soundPackId),
       completedAt: widget.recording.createdAt,
       language: widget.language,
+    );
+  }
+
+  /// Asks for the distance the treadmill or route showed, corrects this run
+  /// and remembers the step length for the next ones.
+  Future<void> _correctDistance() async {
+    final activity = widget.recording.config.activity;
+    final known = StradioPreferencesService.loadStrideCalibration();
+    final learned = await showDialog<StrideCalibration>(
+      context: context,
+      builder: (_) => _DistanceDialog(
+        language: widget.language,
+        steps: _data.steps,
+        learn: (km) => RunMetricsCalculator.calibrate(
+          detections: widget.detections,
+          totalSteps: _metrics.totalSteps,
+          actualKm: km,
+          activity: activity,
+          heightCm: widget.userHeightCm,
+          calibration: known,
+        ),
+      ),
+    );
+    if (learned == null) return;
+    await StradioPreferencesService.saveStrideCalibration(learned);
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _metrics = RunMetricsCalculator.computeSummary(
+        detections: widget.detections,
+        samples: widget.recording.samples,
+        activity: activity,
+        activeDurationSeconds: _metrics.activeDurationSeconds,
+        targetBpm: _metrics.targetBpm,
+        heightCm: widget.userHeightCm,
+        calibration: learned,
+        overrideStepCount: _metrics.totalSteps,
+      );
+      _data = _describe();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+        content: Text(StradioStrings.of(widget.language).correctDistanceDone),
+      ),
     );
   }
 
@@ -127,7 +185,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
         unawaited(
           widget.postHogService.captureWorkoutAndBenchmarks(
             recording: widget.recording,
-            metrics: widget.metrics,
+            metrics: _metrics,
             health: widget.sensorHealth,
             soundPackCode: StradioSoundPack.byId(widget.soundPackId).code,
           ),
@@ -187,6 +245,26 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
                             ),
                           ),
                         ),
+                      if (revealed && widget.detections.length > 1) ...[
+                        _TapArea(
+                          buttonKey: const Key('correct_distance_button'),
+                          rect: summaryDistance,
+                          radius: StradioRadii.lg,
+                          label: s.correctDistanceAction,
+                          onTap: _correctDistance,
+                        ),
+                        const Positioned(
+                          left: 109,
+                          top: 211,
+                          child: IgnorePointer(
+                            child: Icon(
+                              Icons.edit_rounded,
+                              size: 13,
+                              color: cardMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                       _TapArea(
                         buttonKey: const Key('export_ig_story_button'),
                         rect: summaryShareButton,
@@ -196,7 +274,7 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
                       _TapArea(
                         buttonKey: const Key('start_new_run_button'),
                         rect: summaryNewRunButton,
-                      dark: true,
+                        dark: true,
                         label: s.startNewRunAction,
                         onTap: _saving ? null : _saveAndStartNewRun,
                       ),
@@ -208,6 +286,111 @@ class _PostRunSummaryScreenState extends State<PostRunSummaryScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DistanceDialog extends StatefulWidget {
+  const _DistanceDialog({
+    required this.language,
+    required this.steps,
+    required this.learn,
+  });
+
+  final AppLanguage language;
+  final String steps;
+
+  /// Null when the distance cannot belong to this run.
+  final StrideCalibration? Function(double km) learn;
+
+  @override
+  State<_DistanceDialog> createState() => _DistanceDialogState();
+}
+
+class _DistanceDialogState extends State<_DistanceDialog> {
+  final _controller = TextEditingController();
+  bool _wrong = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    // Indonesian keyboards type 1,25.
+    final km = double.tryParse(_controller.text.trim().replaceAll(',', '.'));
+    final learned = km == null ? null : widget.learn(km);
+    if (learned == null) {
+      setState(() => _wrong = true);
+      return;
+    }
+    Navigator.of(context).pop(learned);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = StradioStrings.of(widget.language);
+    OutlineInputBorder outline([Color? color]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(StradioRadii.md),
+      borderSide: color == null
+          ? const BorderSide()
+          : BorderSide(color: color, width: 1.5),
+    );
+    return AlertDialog(
+      key: const Key('correct_distance_dialog'),
+      backgroundColor: StradioColors.surfaceCard,
+      scrollable: true,
+      title: Text(
+        s.correctDistanceTitle,
+        style: StradioTypography.headingSmall(),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(s.correctDistanceBody, style: StradioTypography.body()),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('correct_distance_field'),
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[0-9.,]')),
+              LengthLimitingTextInputFormatter(6),
+            ],
+            onChanged: (_) {
+              if (_wrong) setState(() => _wrong = false);
+            },
+            // Keeps the keyboard open when the number has to be checked.
+            onEditingComplete: _save,
+            decoration: InputDecoration(
+              labelText: s.correctDistanceField,
+              errorText: _wrong ? s.correctDistanceError(widget.steps) : null,
+              errorMaxLines: 3,
+              errorStyle: const TextStyle(color: StradioColors.textAccentDeep),
+              floatingLabelStyle: const TextStyle(
+                color: StradioColors.textSecondary,
+              ),
+              border: outline(),
+              errorBorder: outline(StradioColors.textAccentDeep),
+              focusedErrorBorder: outline(StradioColors.textAccentDeep),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(s.cancelAction),
+        ),
+        FilledButton(
+          key: const Key('correct_distance_save_button'),
+          onPressed: _save,
+          child: Text(s.saveLabel),
+        ),
+      ],
     );
   }
 }
@@ -235,6 +418,7 @@ class _TapArea extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.dark = false,
+    this.radius = StradioRadii.full,
   });
 
   final Key buttonKey;
@@ -244,6 +428,7 @@ class _TapArea extends StatelessWidget {
 
   /// The painted button is dark, so a touch lights it up.
   final bool dark;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +441,7 @@ class _TapArea extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             key: buttonKey,
-            borderRadius: BorderRadius.circular(StradioRadii.full),
+            borderRadius: BorderRadius.circular(radius),
             highlightColor: dark ? const Color(0x33FFFFFF) : null,
             onTap: onTap,
           ),
